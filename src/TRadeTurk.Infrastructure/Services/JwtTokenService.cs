@@ -19,9 +19,7 @@ public class JwtTokenService : ITokenService
 
     public string CreateToken(User user)
     {
-        var issuer = _configuration["Jwt:Issuer"] ?? "TRadeTurk";
-        var audience = _configuration["Jwt:Audience"] ?? "TRadeTurkFrontend";
-        var secret = _configuration["Jwt:Secret"] ?? "TRadeTurk-development-secret-key-change-me-please";
+        var settings = JwtSettings.FromConfiguration(_configuration);
         var now = DateTimeOffset.UtcNow;
         var header = new Dictionary<string, object>
         {
@@ -30,18 +28,20 @@ public class JwtTokenService : ITokenService
         };
         var payload = new Dictionary<string, object>
         {
-            ["iss"] = issuer,
-            ["aud"] = audience,
+            ["iss"] = settings.Issuer,
+            ["aud"] = settings.Audience,
             ["sub"] = user.Id.ToString(),
             [ClaimTypes.NameIdentifier] = user.Id.ToString(),
             [ClaimTypes.Name] = user.UserName,
             [ClaimTypes.Email] = user.Email,
-            ["exp"] = now.AddMinutes(15).ToUnixTimeSeconds(),
-            ["iat"] = now.ToUnixTimeSeconds()
+            ["exp"] = now.Add(settings.AccessTokenLifetime).ToUnixTimeSeconds(),
+            ["iat"] = now.ToUnixTimeSeconds(),
+            ["nbf"] = now.ToUnixTimeSeconds(),
+            ["jti"] = Guid.NewGuid().ToString("N")
         };
 
         var unsignedToken = $"{Base64UrlEncode(JsonSerializer.SerializeToUtf8Bytes(header))}.{Base64UrlEncode(JsonSerializer.SerializeToUtf8Bytes(payload))}";
-        var signature = Sign(unsignedToken, secret);
+        var signature = Sign(unsignedToken, settings.Secret);
 
         return $"{unsignedToken}.{signature}";
     }

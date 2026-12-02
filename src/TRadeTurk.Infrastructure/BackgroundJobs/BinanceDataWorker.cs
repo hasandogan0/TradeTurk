@@ -35,12 +35,12 @@ public class BinanceDataWorker : BackgroundService
 
                 foreach (var ticker in tickers)
                 {
-                    _logger.LogInformation("Worker retrieved current price for {Symbol}: {Price}", ticker.Symbol, ticker.Price);
+                    _logger.LogDebug("Worker retrieved current price for {Symbol}: {Price}", ticker.Symbol, ticker.Price);
                     await _hubContext.Clients.All.SendAsync("ReceivePriceUpdate", ticker.Symbol, ticker.Price, stoppingToken);
                     await _hubContext.Clients.All.SendAsync("ReceiveTickerUpdate", ticker, stoppingToken);
                 }
 
-                var delayMinutes = new Random().Next(2, 4);
+                var delayMinutes = Random.Shared.Next(2, 4);
                 _logger.LogInformation("Worker resting for {DelayMinutes} minutes to respect API rate limits...", delayMinutes);
                 await Task.Delay(TimeSpan.FromMinutes(delayMinutes), stoppingToken);
             }

@@ -45,7 +45,7 @@ public class SecurityEndpointsTests
         logout.StatusCode.Should().Be(HttpStatusCode.OK);
 
         var refresh = await client.PostAsJsonAsync("/api/auth/refresh", new { refreshToken = auth.RefreshToken });
-        refresh.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        refresh.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
     private sealed class AuthResponse

@@ -14,6 +14,7 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, AuthResultDto>
     private readonly IRefreshTokenService _refreshTokenService;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IAuditService _auditService;
+    private readonly ILoginAttemptService _loginAttemptService;
 
     public LoginCommandHandler(
         IRepository<User> userRepository,
@@ -22,7 +23,8 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, AuthResultDto>
         ITokenService tokenService,
         IRefreshTokenService refreshTokenService,
         IUnitOfWork unitOfWork,
-        IAuditService auditService)
+        IAuditService auditService,
+        ILoginAttemptService loginAttemptService)
     {
         _userRepository = userRepository;
         _refreshTokenRepository = refreshTokenRepository;
@@ -31,17 +33,28 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, AuthResultDto>
         _refreshTokenService = refreshTokenService;
         _unitOfWork = unitOfWork;
         _auditService = auditService;
+        _loginAttemptService = loginAttemptService;
     }
 
     public async Task<AuthResultDto> Handle(LoginCommand request, CancellationToken cancellationToken)
     {
         var key = request.EmailOrUserName.Trim().ToLowerInvariant();
+        if (await _loginAttemptService.IsLockedOutAsync(key, cancellationToken))
+        {
+            await _auditService.LogAsync(null, "LoginLockedOut", cancellationToken);
+            throw new InvalidOperationException("Cok fazla basarisiz giris denemesi. Lutfen daha sonra tekrar deneyin.");
+        }
+
         var user = (await _userRepository.FindAsync(u => u.Email == key || u.UserName.ToLower() == key, cancellationToken)).FirstOrDefault();
 
         if (user == null || !_passwordHasher.Verify(request.Password, user.PasswordHash))
         {
+            await _loginAttemptService.RegisterFailureAsync(key, cancellationToken);
+            await _auditService.LogAsync(user?.Id, "LoginFailed", cancellationToken);
             throw new InvalidOperationException("Email/kullanici adi veya sifre hatali.");
         }
+
+        await _loginAttemptService.ResetAsync(key, cancellationToken);
 
         var refreshToken = _refreshTokenService.CreateRefreshToken();
         await _refreshTokenRepository.AddAsync(new RefreshToken(user.Id, _refreshTokenService.Hash(refreshToken), _refreshTokenService.GetExpiry()), cancellationToken);

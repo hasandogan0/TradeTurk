@@ -10,9 +10,16 @@ public class ChangePasswordCommandHandler : IRequestHandler<ChangePasswordComman
     private readonly IPasswordHasher _passwordHasher;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IAuditService _auditService;
+    private readonly IRepository<RefreshToken> _refreshTokenRepository;
 
-    public ChangePasswordCommandHandler(IRepository<User> userRepository, IPasswordHasher passwordHasher, IUnitOfWork unitOfWork, IAuditService auditService)
+    public ChangePasswordCommandHandler(
+        IRepository<User> userRepository,
+        IPasswordHasher passwordHasher,
+        IUnitOfWork unitOfWork,
+        IAuditService auditService,
+        IRepository<RefreshToken> refreshTokenRepository)
     {
+        _refreshTokenRepository = refreshTokenRepository;
         _userRepository = userRepository;
         _passwordHasher = passwordHasher;
         _unitOfWork = unitOfWork;
@@ -30,6 +37,15 @@ public class ChangePasswordCommandHandler : IRequestHandler<ChangePasswordComman
 
         user.ChangePasswordHash(_passwordHasher.Hash(request.NewPassword));
         _userRepository.Update(user);
+
+        // A password change ends every existing session (refresh tokens) of the user.
+        var activeTokens = await _refreshTokenRepository.FindAsync(t => t.UserId == user.Id && t.RevokedAt == null, cancellationToken);
+        foreach (var token in activeTokens)
+        {
+            token.Revoke();
+            _refreshTokenRepository.Update(token);
+        }
+
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         await _auditService.LogAsync(user.Id, "PasswordChange", cancellationToken);
         return true;

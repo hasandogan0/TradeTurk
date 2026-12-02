@@ -60,8 +60,11 @@ public class CreateOrderCommandHandler : IRequestHandler<CreateOrderCommand, Ord
                 order.MarkPending();
             }
 
-            var executor = new OrderExecutionService(_walletRepository, _assetRepository, _transactionRepository);
-            var validationError = await executor.ValidateAsync(order, currentPrice, cancellationToken);
+            var executor = new OrderExecutionService(_orderRepository, _walletRepository, _assetRepository, _transactionRepository);
+            var estimatedPrice = type == Domain.Enums.OrderType.Market
+                ? currentPrice
+                : order.Price ?? order.TriggerPrice ?? currentPrice;
+            var validationError = await executor.ValidateAsync(order, estimatedPrice, cancellationToken);
             if (validationError != null)
             {
                 return new OrderResultDto { IsSuccess = false, Message = validationError };

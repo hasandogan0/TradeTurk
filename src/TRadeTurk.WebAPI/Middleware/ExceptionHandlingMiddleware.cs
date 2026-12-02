@@ -30,6 +30,11 @@ public class ExceptionHandlingMiddleware
 
     private static Task HandleExceptionAsync(HttpContext context, Exception exception)
     {
+        if (context.Response.HasStarted)
+        {
+            return Task.CompletedTask;
+        }
+
         context.Response.ContentType = "application/json";
 
         var statusCode = (int)HttpStatusCode.InternalServerError;
@@ -43,9 +48,11 @@ public class ExceptionHandlingMiddleware
                 message = "Lutfen formdaki bilgileri kontrol edin.";
                 errors = validationException.Errors.Select(e => new { e.PropertyName, e.ErrorMessage });
                 break;
-            case UnauthorizedAccessException:
+            case UnauthorizedAccessException unauthorizedAccessException:
                 statusCode = (int)HttpStatusCode.Unauthorized;
-                message = "Bu islem icin yetkiniz yok.";
+                message = string.IsNullOrWhiteSpace(unauthorizedAccessException.Message)
+                    ? "Bu islem icin yetkiniz yok."
+                    : unauthorizedAccessException.Message;
                 break;
             case InvalidOperationException invalidOperationException:
                 statusCode = (int)HttpStatusCode.BadRequest;

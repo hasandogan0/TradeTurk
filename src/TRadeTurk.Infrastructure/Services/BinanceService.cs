@@ -31,7 +31,7 @@ public class BinanceService : IBinancePriceService, IMarketDataService
 
             // API Endpoint: ticker/price?symbol=BTCUSDT
             var response = await _httpClient.GetFromJsonAsync<BinancePriceResponse>(
-                $"{_baseUrl}ticker/price?symbol={symbol}", cancellationToken);
+                $"{_baseUrl}ticker/price?symbol={Uri.EscapeDataString(symbol)}", cancellationToken);
 
             if (response != null && decimal.TryParse(response.Price, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out decimal price))
             {
@@ -52,7 +52,7 @@ public class BinanceService : IBinancePriceService, IMarketDataService
     {
         var normalizedSymbol = symbol.Trim().ToUpperInvariant();
         var response = await _httpClient.GetFromJsonAsync<BinanceTickerResponse>(
-            $"{_baseUrl}ticker/24hr?symbol={normalizedSymbol}", cancellationToken);
+            $"{_baseUrl}ticker/24hr?symbol={Uri.EscapeDataString(normalizedSymbol)}", cancellationToken);
 
         return response == null ? EmptyTicker(normalizedSymbol) : MapTicker(response);
     }

@@ -2,7 +2,10 @@ using FluentValidation;
 using StackExchange.Redis;
 using System.Text;
 using Microsoft.AspNetCore.Authentication;
+using System.Net;
+using System.Security.Claims;
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.HttpOverrides;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using TRadeTurk.Application.Common.Behaviors;
@@ -17,6 +20,10 @@ using TRadeTurk.WebAPI.Authentication;
 using TRadeTurk.WebAPI.Middleware;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Fail fast when the JWT secret is missing or too short instead of silently using a public default.
+JwtSettings.FromConfiguration(builder.Configuration);
+
 var redisConnection = builder.Configuration.GetConnectionString("Redis")
     ?? builder.Configuration["Redis:ConnectionString"]
     ?? "localhost:6379";
@@ -50,23 +57,61 @@ builder.Services.AddScoped<IRefreshTokenService, RefreshTokenService>();
 builder.Services.AddScoped<IVirtualCardFactory, VirtualCardFactory>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IAuditService, AuditLoggingService>();
+builder.Services.AddScoped<ILoginAttemptService, LoginAttemptService>();
 
 builder.Services.AddAuthentication("Bearer")
     .AddScheme<AuthenticationSchemeOptions, JwtAuthenticationHandler>("Bearer", _ => { });
 builder.Services.AddAuthorization();
 builder.Services.AddRateLimiter(options =>
 {
+    var globalPermit = builder.Configuration.GetValue("RateLimiting:GlobalPermitPerMinute", 120);
+    var authPermit = builder.Configuration.GetValue("RateLimiting:AuthPermitPerMinute", 10);
+
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+    // Authenticated traffic is partitioned per user, anonymous traffic per client IP.
     options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+    {
+        var userId = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var partition = userId != null
+            ? $"user:{userId}"
+            : $"ip:{context.Connection.RemoteIpAddress?.ToString() ?? "anonymous"}";
+
+        return RateLimitPartition.GetFixedWindowLimiter(partition, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = globalPermit,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0
+        });
+    });
+
+    // Stricter limit for credential endpoints (login/register/refresh) to slow brute force attempts.
+    options.AddPolicy("auth", context =>
         RateLimitPartition.GetFixedWindowLimiter(
             context.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
             _ => new FixedWindowRateLimiterOptions
             {
-                PermitLimit = 120,
+                PermitLimit = authPermit,
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0
             }));
 });
+
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    foreach (var proxy in builder.Configuration.GetSection("ReverseProxy:KnownProxies").Get<string[]>() ?? [])
+    {
+        if (IPAddress.TryParse(proxy, out var address)) options.KnownProxies.Add(address);
+    }
+
+    foreach (var network in builder.Configuration.GetSection("ReverseProxy:KnownNetworks").Get<string[]>() ?? [])
+    {
+        if (System.Net.IPNetwork.TryParse(network, out var parsed)) options.KnownIPNetworks.Add(parsed);
+    }
+});
+
+builder.Services.AddHealthChecks();
 
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<InMemoryCacheService>();
@@ -102,6 +147,8 @@ builder.Services.AddSignalR()
 
 var app = builder.Build();
 
+app.UseForwardedHeaders();
+app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 
 if (app.Environment.IsDevelopment())
@@ -112,15 +159,17 @@ if (app.Environment.IsDevelopment())
 
 if (!app.Environment.IsDevelopment())
 {
+    app.UseHsts();
     app.UseHttpsRedirection();
 }
 app.UseCors("Frontend");
-app.UseRateLimiter();
 app.UseAuthentication();
+app.UseRateLimiter();
 app.UseAuthorization();
 
 app.MapControllers();
-app.MapHub<PriceHub>("/priceHub");
+app.MapHub<PriceHub>(JwtAuthenticationHandler.HubPath);
+app.MapHealthChecks("/health");
 
 using (var scope = app.Services.CreateScope())
 {

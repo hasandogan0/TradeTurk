@@ -5,7 +5,7 @@ using TRadeTurk.Domain.Enums;
 
 namespace TRadeTurk.Application.Features.Orders.Commands;
 
-public class ProcessPendingOrdersCommandHandler : IRequestHandler<ProcessPendingOrdersCommand, int>
+public class ProcessPendingOrdersCommandHandler : IRequestHandler<ProcessPendingOrdersCommand, ProcessPendingOrdersResult>
 {
     private readonly IRepository<Order> _orderRepository;
     private readonly IRepository<Wallet> _walletRepository;
@@ -30,40 +30,52 @@ public class ProcessPendingOrdersCommandHandler : IRequestHandler<ProcessPending
         _unitOfWork = unitOfWork;
     }
 
-    public async Task<int> Handle(ProcessPendingOrdersCommand request, CancellationToken cancellationToken)
+    public async Task<ProcessPendingOrdersResult> Handle(ProcessPendingOrdersCommand request, CancellationToken cancellationToken)
     {
         var pendingOrders = (await _orderRepository.FindAsync(o => o.Status == OrderStatus.Pending, cancellationToken))
             .OrderBy(o => o.CreatedAt)
             .ToArray();
-        var executor = new OrderExecutionService(_walletRepository, _assetRepository, _transactionRepository);
-        var executed = 0;
+        var executor = new OrderExecutionService(_orderRepository, _walletRepository, _assetRepository, _transactionRepository);
+        var result = new ProcessPendingOrdersResult();
+        var prices = new Dictionary<string, decimal>();
 
         foreach (var order in pendingOrders)
         {
-            var currentPrice = await _priceProviderContext.GetCurrentPriceAsync(order.Symbol, cancellationToken);
+            if (!prices.TryGetValue(order.Symbol, out var currentPrice))
+            {
+                currentPrice = await _priceProviderContext.GetCurrentPriceAsync(order.Symbol, cancellationToken);
+                prices[order.Symbol] = currentPrice;
+            }
+
             if (!OrderExecutionService.ShouldExecute(order, currentPrice))
             {
                 continue;
             }
 
+            // The order's own reservation is excluded, so this checks the balance it reserved plus any free balance.
             var validationError = await executor.ValidateAsync(order, currentPrice, cancellationToken);
             if (validationError != null)
             {
                 order.Fail();
                 _orderRepository.Update(order);
+                result.Failed.Add(ToProcessed(order));
                 continue;
             }
 
             await executor.ExecuteAsync(order, currentPrice, cancellationToken);
             _orderRepository.Update(order);
-            executed++;
+            result.Filled.Add(ToProcessed(order));
         }
 
-        if (executed > 0)
+        // Persist failures too; otherwise failed orders would be re-evaluated forever.
+        if (result.Filled.Count > 0 || result.Failed.Count > 0)
         {
             await _unitOfWork.SaveChangesAsync(cancellationToken);
         }
 
-        return executed;
+        return result;
     }
+
+    private static ProcessedOrder ToProcessed(Order order) =>
+        new(order.Id, order.UserId, order.Symbol, order.Side.ToString().ToUpperInvariant(), order.Status.ToString().ToUpperInvariant());
 }

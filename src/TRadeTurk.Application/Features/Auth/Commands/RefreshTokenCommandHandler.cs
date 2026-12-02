@@ -12,32 +12,60 @@ public class RefreshTokenCommandHandler : IRequestHandler<RefreshTokenCommand, A
     private readonly IRefreshTokenService _refreshTokenService;
     private readonly ITokenService _tokenService;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IAuditService _auditService;
 
     public RefreshTokenCommandHandler(
         IRepository<RefreshToken> refreshTokenRepository,
         IRepository<User> userRepository,
         IRefreshTokenService refreshTokenService,
         ITokenService tokenService,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        IAuditService auditService)
     {
         _refreshTokenRepository = refreshTokenRepository;
         _userRepository = userRepository;
         _refreshTokenService = refreshTokenService;
         _tokenService = tokenService;
         _unitOfWork = unitOfWork;
+        _auditService = auditService;
     }
 
     public async Task<AuthResultDto> Handle(RefreshTokenCommand request, CancellationToken cancellationToken)
     {
+        if (string.IsNullOrWhiteSpace(request.RefreshToken))
+        {
+            throw new UnauthorizedAccessException("Refresh token gecersiz veya suresi dolmus.");
+        }
+
         var hash = _refreshTokenService.Hash(request.RefreshToken);
         var token = (await _refreshTokenRepository.FindAsync(t => t.TokenHash == hash, cancellationToken)).FirstOrDefault();
-        if (token == null || !token.IsActive)
+        if (token == null)
         {
-            throw new InvalidOperationException("Refresh token gecersiz veya suresi dolmus.");
+            throw new UnauthorizedAccessException("Refresh token gecersiz veya suresi dolmus.");
+        }
+
+        if (token.RevokedAt != null)
+        {
+            // A revoked token was presented again: treat it as stolen and end every session of the user.
+            var activeTokens = await _refreshTokenRepository.FindAsync(t => t.UserId == token.UserId && t.RevokedAt == null, cancellationToken);
+            foreach (var active in activeTokens)
+            {
+                active.Revoke();
+                _refreshTokenRepository.Update(active);
+            }
+
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            await _auditService.LogAsync(token.UserId, "RefreshTokenReuseDetected", cancellationToken);
+            throw new UnauthorizedAccessException("Refresh token gecersiz veya suresi dolmus.");
+        }
+
+        if (!token.IsActive)
+        {
+            throw new UnauthorizedAccessException("Refresh token gecersiz veya suresi dolmus.");
         }
 
         var user = await _userRepository.GetByIdAsync(token.UserId, cancellationToken)
-            ?? throw new InvalidOperationException("Kullanici bulunamadi.");
+            ?? throw new UnauthorizedAccessException("Kullanici bulunamadi.");
 
         token.Revoke();
         _refreshTokenRepository.Update(token);

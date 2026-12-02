@@ -1,15 +1,15 @@
 using MediatR;
+using TRadeTurk.Application.Common;
 using TRadeTurk.Application.Common.Interfaces;
 using TRadeTurk.Application.DTOs;
 using TRadeTurk.Domain.Entities;
 using TRadeTurk.Domain.Enums;
+using TRadeTurk.Application.Features.Orders;
 
 namespace TRadeTurk.Application.Features.Assets.Commands;
 
 public class SellAssetCommandHandler : IRequestHandler<SellAssetCommand, TransactionResultDto>
 {
-    private const decimal CommissionRate = 0.001m;
-
     private readonly IRepository<Wallet> _walletRepository;
     private readonly IRepository<Asset> _assetRepository;
     private readonly IRepository<Transaction> _transactionRepository;
@@ -17,6 +17,7 @@ public class SellAssetCommandHandler : IRequestHandler<SellAssetCommand, Transac
     private readonly IPriceProviderContext _priceProviderContext;
     private readonly ICurrentUserContext _currentUserContext;
     private readonly IAuditService _auditService;
+    private readonly IRepository<Order> _orderRepository;
 
     public SellAssetCommandHandler(
         IRepository<Wallet> walletRepository,
@@ -25,7 +26,8 @@ public class SellAssetCommandHandler : IRequestHandler<SellAssetCommand, Transac
         IUnitOfWork unitOfWork,
         IPriceProviderContext priceProviderContext,
         ICurrentUserContext currentUserContext,
-        IAuditService auditService)
+        IAuditService auditService,
+        IRepository<Order> orderRepository)
     {
         _walletRepository = walletRepository;
         _assetRepository = assetRepository;
@@ -34,6 +36,7 @@ public class SellAssetCommandHandler : IRequestHandler<SellAssetCommand, Transac
         _priceProviderContext = priceProviderContext;
         _currentUserContext = currentUserContext;
         _auditService = auditService;
+        _orderRepository = orderRepository;
     }
 
     public async Task<TransactionResultDto> Handle(SellAssetCommand request, CancellationToken cancellationToken)
@@ -64,10 +67,26 @@ public class SellAssetCommandHandler : IRequestHandler<SellAssetCommand, Transac
 
         var slippagePercentage = (decimal)(Random.Shared.NextDouble() * (0.002 - 0.0005) + 0.0005);
         var executedPrice = actualPrice * (1 - slippagePercentage);
+
+        if (request.MaxSlippagePercent.HasValue && request.RequestedPrice > 0)
+        {
+            var deviationPercent = Math.Abs(executedPrice - request.RequestedPrice) / request.RequestedPrice * 100m;
+            if (deviationPercent > request.MaxSlippagePercent.Value)
+            {
+                return new TransactionResultDto { IsSuccess = false, Message = "Fiyat izin verilen kayma toleransinin disina cikti. Lutfen tekrar deneyin." };
+            }
+        }
+
+        var reservations = await OrderReservations.LoadAsync(_orderRepository, userId, null, cancellationToken);
         var slippageDifference = request.RequestedPrice - executedPrice;
 
+        if (asset.Amount - reservations.ReservedAsset(symbol) < request.Amount)
+        {
+            return new TransactionResultDto { IsSuccess = false, Message = "Yetersiz kripto varlik (bekleyen emirler dahil)." };
+        }
+
         var revenue = request.Amount * executedPrice;
-        var commission = revenue * CommissionRate;
+        var commission = revenue * TradingConstants.CommissionRate;
         var netFiatAddition = revenue - commission;
 
         try

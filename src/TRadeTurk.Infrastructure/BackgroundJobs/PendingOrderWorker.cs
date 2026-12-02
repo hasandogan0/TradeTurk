@@ -29,13 +29,21 @@ public class PendingOrderWorker : BackgroundService
             {
                 using var scope = _scopeFactory.CreateScope();
                 var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
-                var executed = await mediator.Send(new ProcessPendingOrdersCommand(), stoppingToken);
-                if (executed > 0)
+                var result = await mediator.Send(new ProcessPendingOrdersCommand(), stoppingToken);
+
+                // Notify only the owner of each order (connections are mapped to the JWT user id).
+                foreach (var order in result.Filled.Concat(result.Failed))
                 {
-                    await _hubContext.Clients.All.SendAsync("ReceiveNotification", new
+                    var message = order.Status == "FILLED"
+                        ? $"{order.Symbol} {order.Side} emriniz gerceklesti."
+                        : $"{order.Symbol} {order.Side} emriniz yetersiz bakiye nedeniyle gerceklestirilemedi.";
+
+                    await _hubContext.Clients.User(order.UserId.ToString()).SendAsync("ReceiveNotification", new
                     {
                         type = "order",
-                        message = $"{executed} bekleyen emir gerceklesti.",
+                        orderId = order.OrderId,
+                        status = order.Status,
+                        message,
                         createdAt = DateTime.UtcNow
                     }, stoppingToken);
                 }

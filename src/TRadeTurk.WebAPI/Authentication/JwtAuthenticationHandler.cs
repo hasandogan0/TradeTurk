@@ -5,11 +5,15 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Options;
+using TRadeTurk.Infrastructure.Services;
 
 namespace TRadeTurk.WebAPI.Authentication;
 
 public class JwtAuthenticationHandler : AuthenticationHandler<AuthenticationSchemeOptions>
 {
+    public const string HubPath = "/priceHub";
+    private static readonly TimeSpan ClockSkew = TimeSpan.FromSeconds(30);
+
     private readonly IConfiguration _configuration;
 
     public JwtAuthenticationHandler(
@@ -24,61 +28,107 @@ public class JwtAuthenticationHandler : AuthenticationHandler<AuthenticationSche
 
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
-        var authorization = Request.Headers.Authorization.ToString();
-        if (string.IsNullOrWhiteSpace(authorization) || !authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+        var token = ReadToken();
+        if (token == null)
         {
             return Task.FromResult(AuthenticateResult.NoResult());
         }
 
-        var token = authorization["Bearer ".Length..].Trim();
         var principal = ValidateToken(token);
         return Task.FromResult(principal == null
             ? AuthenticateResult.Fail("Invalid token.")
             : AuthenticateResult.Success(new AuthenticationTicket(principal, Scheme.Name)));
     }
 
-    private ClaimsPrincipal? ValidateToken(string token)
+    private string? ReadToken()
     {
-        var parts = token.Split('.');
-        if (parts.Length != 3) return null;
-
-        var secret = _configuration["Jwt:Secret"] ?? "TRadeTurk-development-secret-key-change-me-please";
-        var unsignedToken = $"{parts[0]}.{parts[1]}";
-        var expectedSignature = Sign(unsignedToken, secret);
-        if (!CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(expectedSignature), Encoding.ASCII.GetBytes(parts[2])))
+        var authorization = Request.Headers.Authorization.ToString();
+        if (!string.IsNullOrWhiteSpace(authorization) && authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
         {
-            return null;
+            var headerToken = authorization["Bearer ".Length..].Trim();
+            return headerToken.Length == 0 ? null : headerToken;
         }
 
-        using var payload = JsonDocument.Parse(Base64UrlDecode(parts[1]));
-        var root = payload.RootElement;
-        var issuer = _configuration["Jwt:Issuer"] ?? "TRadeTurk";
-        var audience = _configuration["Jwt:Audience"] ?? "TRadeTurkFrontend";
-
-        if (!HasString(root, "iss", issuer) || !HasString(root, "aud", audience)) return null;
-        if (!root.TryGetProperty("exp", out var exp) || exp.GetInt64() < DateTimeOffset.UtcNow.ToUnixTimeSeconds()) return null;
-        if (!root.TryGetProperty("sub", out var sub) || !Guid.TryParse(sub.GetString(), out var userId)) return null;
-
-        var claims = new List<Claim>
+        // Browsers cannot send headers on WebSocket/SSE connections, so SignalR passes the
+        // token in the query string. Accept it only for the hub endpoint.
+        if (Request.Path.StartsWithSegments(HubPath))
         {
-            new(ClaimTypes.NameIdentifier, userId.ToString()),
-            new("sub", userId.ToString())
-        };
+            var queryToken = Request.Query["access_token"].ToString();
+            return string.IsNullOrWhiteSpace(queryToken) ? null : queryToken;
+        }
 
-        AddClaim(root, ClaimTypes.Name, claims);
-        AddClaim(root, ClaimTypes.Email, claims);
+        return null;
+    }
 
-        return new ClaimsPrincipal(new ClaimsIdentity(claims, Scheme.Name));
+    private ClaimsPrincipal? ValidateToken(string token)
+    {
+        try
+        {
+            var parts = token.Split('.');
+            if (parts.Length != 3) return null;
+
+            var settings = JwtSettings.FromConfiguration(_configuration);
+
+            using (var header = JsonDocument.Parse(Base64UrlDecode(parts[0])))
+            {
+                if (!HasString(header.RootElement, "alg", "HS256")) return null;
+            }
+
+            var expectedSignature = Sign($"{parts[0]}.{parts[1]}", settings.Secret);
+            if (!CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(expectedSignature), Encoding.ASCII.GetBytes(parts[2])))
+            {
+                return null;
+            }
+
+            using var payload = JsonDocument.Parse(Base64UrlDecode(parts[1]));
+            var root = payload.RootElement;
+            var now = DateTimeOffset.UtcNow;
+
+            if (!HasString(root, "iss", settings.Issuer) || !HasString(root, "aud", settings.Audience)) return null;
+            if (!TryGetUnixTime(root, "exp", out var exp) || exp + ClockSkew < now) return null;
+            if (TryGetUnixTime(root, "nbf", out var nbf) && nbf - ClockSkew > now) return null;
+            if (!root.TryGetProperty("sub", out var sub) || sub.ValueKind != JsonValueKind.String || !Guid.TryParse(sub.GetString(), out var userId)) return null;
+
+            var claims = new List<Claim>
+            {
+                new(ClaimTypes.NameIdentifier, userId.ToString()),
+                new("sub", userId.ToString())
+            };
+
+            AddClaim(root, ClaimTypes.Name, claims);
+            AddClaim(root, ClaimTypes.Email, claims);
+
+            return new ClaimsPrincipal(new ClaimsIdentity(claims, Scheme.Name));
+        }
+        catch (Exception ex) when (ex is FormatException or JsonException or InvalidOperationException or ArgumentException)
+        {
+            Logger.LogDebug(ex, "Malformed bearer token rejected.");
+            return null;
+        }
+    }
+
+    private static bool TryGetUnixTime(JsonElement root, string property, out DateTimeOffset value)
+    {
+        value = default;
+        if (!root.TryGetProperty(property, out var element) || element.ValueKind != JsonValueKind.Number || !element.TryGetInt64(out var seconds))
+        {
+            return false;
+        }
+
+        value = DateTimeOffset.FromUnixTimeSeconds(seconds);
+        return true;
     }
 
     private static bool HasString(JsonElement root, string property, string expected)
     {
-        return root.TryGetProperty(property, out var value) && value.GetString() == expected;
+        return root.TryGetProperty(property, out var value)
+            && value.ValueKind == JsonValueKind.String
+            && value.GetString() == expected;
     }
 
     private static void AddClaim(JsonElement root, string claimType, ICollection<Claim> claims)
     {
-        if (root.TryGetProperty(claimType, out var value) && !string.IsNullOrWhiteSpace(value.GetString()))
+        if (root.TryGetProperty(claimType, out var value) && value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(value.GetString()))
         {
             claims.Add(new Claim(claimType, value.GetString()!));
         }
