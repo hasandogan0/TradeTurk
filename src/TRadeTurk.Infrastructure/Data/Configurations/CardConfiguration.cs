@@ -14,7 +14,7 @@ public class CardConfiguration : IEntityTypeConfiguration<Card>
             .IsRequired();
 
         builder.Property(c => c.CardHolderName).HasMaxLength(100).IsRequired();
-        builder.Property(c => c.CardNumber).HasMaxLength(16).IsRequired();
+        builder.Property(c => c.CardLast4).HasMaxLength(4).IsFixedLength().IsRequired();
         builder.Property(c => c.ExpiryMonth).IsRequired();
         builder.Property(c => c.ExpiryYear).IsRequired();
         builder.Property(c => c.CvvHash).HasMaxLength(256).IsRequired();

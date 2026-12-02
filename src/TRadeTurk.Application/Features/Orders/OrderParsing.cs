@@ -1,4 +1,5 @@
 using TRadeTurk.Domain.Enums;
+using TRadeTurk.Domain.Exceptions;
 
 namespace TRadeTurk.Application.Features.Orders;
 
@@ -10,7 +11,7 @@ internal static class OrderParsing
         {
             "BUY" => OrderSide.Buy,
             "SELL" => OrderSide.Sell,
-            _ => throw new InvalidOperationException("Order side BUY veya SELL olmalidir.")
+            _ => throw new DomainException("Order side BUY veya SELL olmalidir.")
         };
     }
 
@@ -22,7 +23,7 @@ internal static class OrderParsing
             "LIMIT" => OrderType.Limit,
             "STOP_LOSS" => OrderType.StopLoss,
             "TAKE_PROFIT" => OrderType.TakeProfit,
-            _ => throw new InvalidOperationException("Order type MARKET, LIMIT, STOP_LOSS veya TAKE_PROFIT olmalidir.")
+            _ => throw new DomainException("Order type MARKET, LIMIT, STOP_LOSS veya TAKE_PROFIT olmalidir.")
         };
     }
 }

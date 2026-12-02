@@ -1,5 +1,6 @@
 using TRadeTurk.Domain.Common;
 using TRadeTurk.Domain.Enums;
+using TRadeTurk.Domain.Exceptions;
 
 namespace TRadeTurk.Domain.Entities;
 
@@ -61,7 +62,7 @@ public class Order : BaseEntity
 
     public void Cancel()
     {
-        if (Status != OrderStatus.Pending) throw new InvalidOperationException("Sadece bekleyen emirler iptal edilebilir.");
+        if (Status != OrderStatus.Pending) throw new DomainException("Sadece bekleyen emirler iptal edilebilir.");
 
         Status = OrderStatus.Cancelled;
         CancelledAt = DateTime.UtcNow;

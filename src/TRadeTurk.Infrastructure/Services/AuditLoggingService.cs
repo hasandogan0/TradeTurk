@@ -17,14 +17,21 @@ public class AuditLoggingService : IAuditService
         _httpContextAccessor = httpContextAccessor;
     }
 
-    public async Task LogAsync(Guid? userId, string action, CancellationToken cancellationToken = default)
+    public async Task StageAsync(Guid? userId, string action, CancellationToken cancellationToken = default)
     {
         var context = _httpContextAccessor.HttpContext;
         var ip = context?.Connection.RemoteIpAddress?.ToString() ?? "unknown";
         var userAgent = context?.Request.Headers.UserAgent.ToString() ?? "unknown";
+        if (userAgent.Length > 300) userAgent = userAgent[..300];
 
-        var log = new AuditLog(userId, action, ip, userAgent);
-        await _auditLogRepository.AddAsync(log, cancellationToken);
+        await _auditLogRepository.AddAsync(new AuditLog(userId, Truncate(action, 120), ip, userAgent), cancellationToken);
+    }
+
+    public async Task LogAsync(Guid? userId, string action, CancellationToken cancellationToken = default)
+    {
+        await StageAsync(userId, action, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
     }
+
+    private static string Truncate(string value, int maxLength) => value.Length <= maxLength ? value : value[..maxLength];
 }

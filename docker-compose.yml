@@ -1,34 +1,39 @@
 services:
   redis:
     image: redis:7-alpine
-    ports:
-      - "6379:6379"
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD is required}"]
+    # Not published to the host: only reachable from the compose network.
+    expose:
+      - "6379"
+    restart: unless-stopped
 
   sqlserver:
     image: mcr.microsoft.com/mssql/server:2022-latest
     environment:
       ACCEPT_EULA: "Y"
-      MSSQL_SA_PASSWORD: "${SQLSERVER_PASSWORD:-TradeTurk!2026}"
-    ports:
-      - "1433:1433"
+      MSSQL_SA_PASSWORD: "${SQLSERVER_PASSWORD:?SQLSERVER_PASSWORD is required}"
+    expose:
+      - "1433"
     volumes:
       - sqlserver-data:/var/opt/mssql
+    restart: unless-stopped
 
   api:
     build:
       context: .
       dockerfile: Dockerfile
     environment:
-      ASPNETCORE_ENVIRONMENT: Development
-      ConnectionStrings__DefaultConnection: "Server=sqlserver,1433;Database=TradeTurk;User Id=sa;Password=${SQLSERVER_PASSWORD:-TradeTurk!2026};TrustServerCertificate=True"
+      ASPNETCORE_ENVIRONMENT: "${ASPNETCORE_ENVIRONMENT:-Production}"
+      ConnectionStrings__DefaultConnection: "Server=sqlserver,1433;Database=TradeTurk;User Id=sa;Password=${SQLSERVER_PASSWORD:?SQLSERVER_PASSWORD is required};TrustServerCertificate=True"
       Frontend__BaseUrl: "http://localhost:5173"
-      Jwt__Secret: "${JWT_SECRET:-TradeTurk-development-secret-key-change-me-please}"
-      Redis__ConnectionString: "${REDIS_CONNECTION:-redis:6379}"
+      Jwt__Secret: "${JWT_SECRET:?JWT_SECRET is required}"
+      Redis__ConnectionString: "redis:6379,password=${REDIS_PASSWORD:?REDIS_PASSWORD is required}"
     depends_on:
       - redis
       - sqlserver
     ports:
       - "5129:8080"
+    restart: unless-stopped
 
   frontend:
     build:
@@ -37,7 +42,8 @@ services:
     depends_on:
       - api
     ports:
-      - "5173:80"
+      - "5173:8080"
+    restart: unless-stopped
 
 volumes:
   sqlserver-data:

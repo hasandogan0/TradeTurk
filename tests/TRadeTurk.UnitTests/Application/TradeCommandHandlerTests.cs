@@ -31,7 +31,8 @@ public class TradeCommandHandlerTests
             new NoOpUnitOfWork(),
             priceProvider.Object,
             currentUser.Object,
-            Mock.Of<IAuditService>());
+            Mock.Of<IAuditService>(),
+            new InMemoryRepository<Order>());
 
         // Act
         var result = await handler.Handle(new BuyAssetCommand
@@ -67,7 +68,8 @@ public class TradeCommandHandlerTests
             new NoOpUnitOfWork(),
             priceProvider.Object,
             currentUser.Object,
-            Mock.Of<IAuditService>());
+            Mock.Of<IAuditService>(),
+            new InMemoryRepository<Order>());
 
         // Act
         var result = await handler.Handle(new BuyAssetCommand
@@ -105,7 +107,8 @@ public class TradeCommandHandlerTests
             new NoOpUnitOfWork(),
             priceProvider.Object,
             currentUser.Object,
-            Mock.Of<IAuditService>());
+            Mock.Of<IAuditService>(),
+            new InMemoryRepository<Order>());
 
         // Act
         var result = await handler.Handle(new SellAssetCommand
@@ -140,7 +143,8 @@ public class TradeCommandHandlerTests
             new NoOpUnitOfWork(),
             Mock.Of<IPriceProviderContext>(),
             currentUser.Object,
-            Mock.Of<IAuditService>());
+            Mock.Of<IAuditService>(),
+            new InMemoryRepository<Order>());
 
         // Act
         var result = await handler.Handle(new SellAssetCommand

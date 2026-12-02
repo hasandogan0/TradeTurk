@@ -32,6 +32,16 @@ public class GenericRepository<T> : IRepository<T> where T : BaseEntity
         return await _dbSet.Where(predicate).ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<T>> FindPageAsync(Expression<Func<T, bool>> predicate, int skip, int take, CancellationToken cancellationToken = default)
+    {
+        return await _dbSet
+            .Where(predicate)
+            .OrderByDescending(e => e.CreatedAt)
+            .Skip(skip)
+            .Take(take)
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task AddAsync(T entity, CancellationToken cancellationToken = default)
     {
         await _dbSet.AddAsync(entity, cancellationToken);

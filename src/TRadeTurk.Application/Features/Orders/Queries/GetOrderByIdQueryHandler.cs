@@ -19,7 +19,7 @@ public class GetOrderByIdQueryHandler : IRequestHandler<GetOrderByIdQuery, Order
 
     public async Task<OrderDto?> Handle(GetOrderByIdQuery request, CancellationToken cancellationToken)
     {
-        var userId = _currentUserContext.UserId ?? throw new InvalidOperationException("Oturum bulunamadi.");
+        var userId = _currentUserContext.UserId ?? throw new UnauthorizedAccessException("Oturum bulunamadi.");
         var order = (await _orderRepository.FindAsync(o => o.Id == request.Id && o.UserId == userId, cancellationToken)).FirstOrDefault();
         return order == null ? null : OrderMapping.ToDto(order);
     }
