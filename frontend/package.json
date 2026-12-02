@@ -10,7 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@microsoft/signalr": "^9.0.6",
+    "@microsoft/signalr": "^11.0.0",
     "@tanstack/react-query": "^5.90.12",
     "axios": "^1.13.2",
     "clsx": "^2.1.1",
