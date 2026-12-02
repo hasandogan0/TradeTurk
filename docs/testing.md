@@ -15,6 +15,7 @@ TRadeTurk uses xUnit, FluentAssertions and `WebApplicationFactory`.
 dotnet build TRadeTurk.slnx --no-restore
 dotnet test TRadeTurk.slnx --no-build --no-restore
 cd frontend
+npm test
 npm run build
 ```
 
@@ -31,3 +32,7 @@ npm run build
   password policy and session revocation, foreign logout, unsupported symbols, balance/asset reservation,
   slippage guard, security headers and health check
 - pending order processing (failed orders persisted, own reservation used on execution)
+- refresh cookie flow (HttpOnly cookie, CSRF header, rotation), database-side paging, atomic audit logging,
+  card number minimisation, Swagger bearer scheme, generic error responses
+- login lockout per account + IP and per account, distributed lock fallback
+- frontend (Vitest): password/trade schemas, in-memory token store, single-flight session restore

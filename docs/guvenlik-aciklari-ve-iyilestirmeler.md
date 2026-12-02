@@ -16,18 +16,18 @@ Bu belge, kaynak kodun statik incelemesiyle hazırlanmıştır (2 Aralık 2026).
 | 4 | docker-compose'da Development ortamı, varsayılan şifreler, dışa açık Redis/SQL portları | 🟠 | ✅ Düzeltildi |
 | 5 | Şifre değiştirme doğrulaması yok, oturumlar iptal edilmiyor | 🟠 | ✅ Düzeltildi |
 | 6 | Giriş denemelerine karşı hesap kilitleme / brute-force koruması yok | 🟠 | ✅ Düzeltildi |
-| 7 | Refresh token yeniden kullanım tespiti yok; logout token sahipliğini kontrol etmiyor | 🟠 | ✅ Düzeltildi (cookie'ye taşıma açık) |
+| 7 | Refresh token yeniden kullanım tespiti yok; logout token sahipliğini kontrol etmiyor | 🟠 | ✅ Düzeltildi |
 | 8 | Bekleyen emirler bakiye rezerve etmiyor; başarısız emirler kaydedilmeyebiliyor | 🟠 | ✅ Düzeltildi |
 | 9 | Kullanıcı girdisi Binance URL'ine encode edilmeden ekleniyor; trade uç noktasında sembol kontrolü yok | 🟡 | ✅ Düzeltildi |
-| 10 | Kendi yazılmış JWT doğrulayıcı | 🟡 | 🟡 Sertleştirildi (JwtBearer'a geçiş açık) |
-| 11 | Token'ların `sessionStorage`'da tutulması, CSP/güvenlik başlıklarının olmaması | 🟡 | 🟡 Kısmen (başlıklar + tekil refresh; cookie açık) |
+| 10 | Kendi yazılmış JWT doğrulayıcı | 🟡 | ✅ Düzeltildi |
+| 11 | Token'ların `sessionStorage`'da tutulması, CSP/güvenlik başlıklarının olmaması | 🟡 | ✅ Düzeltildi |
 | 12 | Proxy arkasında rate limiting'in yanlış çalışması (ForwardedHeaders yok) | 🟡 | ✅ Düzeltildi |
 | 13 | Eksik doğrulayıcılar (CreateOrder, UpdateCurrentUser, ChangePassword) | 🟡 | ✅ Düzeltildi |
-| 14 | Kart numarasının düz metin saklanması | 🟡 | ⏳ Açık |
+| 14 | Kart numarasının düz metin saklanması | 🟡 | ✅ Düzeltildi |
 | 15 | Emir bildirimlerinin tüm kullanıcılara yayınlanması | 🔵 | ✅ Düzeltildi |
-| 16 | Audit log'un ana işlemle atomik olmaması | 🔵 | ⏳ Açık |
-| 17 | Çoklu instance'ta arka plan işçilerinin çift çalışması | 🔵 | 🟡 Kısmen (RowVersion koruması; dağıtık kilit açık) |
-| 18 | Kod kalitesi, test ve DevOps iyileştirmeleri | 🔵 | 🟡 Kısmen |
+| 16 | Audit log'un ana işlemle atomik olmaması | 🔵 | ✅ Düzeltildi |
+| 17 | Çoklu instance'ta arka plan işçilerinin çift çalışması | 🔵 | ✅ Düzeltildi |
+| 18 | Kod kalitesi, test ve DevOps iyileştirmeleri | 🔵 | 🟡 Büyük ölçüde |
 
 ---
 
@@ -205,13 +205,25 @@ Redis backplane ile yatay ölçekleme hedeflenmiş ancak `PendingOrderWorker` ve
 | 15 | Emir bildirimleri yalnızca ilgili kullanıcıya gidiyor ve emir bazında (gerçekleşti / başarısız) bilgi veriyor. |
 | 18 | Boş test projeleri kaldırıldı; 14 yeni entegrasyon testi ve 8 yeni unit test eklendi (toplam 79 test). Komisyon oranı tek sabitte (`TradingConstants`). Redis erişilemezken 30 sn devre kesici (tekrarlayan zaman aşımları önlendi). `/health` uç noktası. NuGet paketleri 10.0.15'e, Swashbuckle 10.3.1'e yükseltildi; npm bağımlılık açıkları giderildi (`npm audit`: 0). CI'a NuGet açık taraması ve `npm audit`, Dependabot yapılandırması ve CD'ye frontend imajı eklendi. |
 
+### İkinci tur düzeltmeler
+
+| # | Değişiklik |
+|---|---|
+| 7, 11 | Refresh token artık yanıt gövdesinde dönmüyor; `HttpOnly`, `SameSite=Strict`, `Path=/api/auth` (Development dışında `Secure`) bir cookie ile taşınıyor. `refresh` ve `logout` uç noktaları CSRF'e karşı özel `X-TradeTurk-Csrf` başlığı istiyor. Frontend access token'ı yalnızca bellekte tutuyor (`sessionStorage` kullanılmıyor); sayfa yenilendiğinde oturum cookie ile geri yükleniyor. |
+| 10 | Kendi yazılmış JWT kodu kaldırıldı. Token üretimi `Microsoft.IdentityModel.JsonWebTokens`, doğrulama `Microsoft.AspNetCore.Authentication.JwtBearer` ile yapılıyor (yalnızca HS256, issuer/audience/lifetime/imza zorunlu, 30 sn saat toleransı). SignalR token'ı yalnızca hub yolunda query string'den kabul ediliyor. |
+| 14 | Veritabanında artık tam kart numarası tutulmuyor, yalnızca son 4 hane (`CardLast4`). `StoreOnlyCardLast4` migration'ı mevcut kayıtların son 4 hanesini kopyalayıp `CardNumber` sütununu siliyor. |
+| 16 | `IAuditService.StageAsync` denetim kaydını mevcut Unit of Work'e ekliyor; kayıt ve denetlenen değişiklik aynı `SaveChanges` içinde birlikte yazılıyor ya da birlikte başarısız oluyor. Veri değişikliği olmayan olaylar (başarısız giriş, kilit) `LogAsync` ile hemen yazılıyor. Worker'ın gerçekleştirdiği/başarısız saydığı emirler de artık denetleniyor. |
+| 17 | `RedisDistributedLockService` (Redis `LockTake`/`LockRelease`) ile bekleyen emir ve portföy snapshot işleri aynı anda tek bir instance'ta çalışıyor; snapshot kilidi aralık boyunca tutulduğu için instance sayısından bağımsız olarak aralık başına bir tur alınıyor. Redis yoksa süreç içi kilide düşülüyor. |
+| Hata mesajları | İş kuralı hataları `DomainException` tipine taşındı. `ExceptionHandlingMiddleware` yalnızca `DomainException`, doğrulama ve yetki hatalarının mesajını istemciye gönderiyor; diğer tüm hatalar genel mesaj ve `traceId` ile dönüyor, iş kuralı redleri Error yerine Information seviyesinde loglanıyor. |
+| Kilitleme DoS'u | Kilit iki eşikli: hesap+IP için 5 hatalı deneme, hesap genelinde (tüm IP'ler) 50 hatalı deneme. Farklı bir ağdan gelen saldırgan gerçek kullanıcıyı 5 denemeyle kilitleyemiyor; dağıtık saldırılar ise yine sınırlanıyor. |
+| 18 | Swagger'da Bearer güvenlik şeması; işlem ve emir geçmişinde veritabanı tarafında sayfalama (`page`, `pageSize` ≤ 100); Development dışında JSON (yapılandırılmış) konsol logları; frontend için Vitest birim testleri ve CI adımı. Toplam test: 46 unit + 45 entegrasyon + 9 frontend. |
+
 ### Hâlâ açık olan / sonraki adımlar
 
-- **Refresh token'ın HttpOnly cookie'ye taşınması** (#7, #11): Şu an `sessionStorage`'da; XSS'e karşı CSP ile risk azaltıldı ama tamamen kapanmadı.
-- **`Microsoft.AspNetCore.Authentication.JwtBearer`'a geçiş** (#10): Mevcut doğrulayıcı sertleştirildi, standart kütüphane tercih edilmeli.
-- **Kart numarasının şifrelenmesi / yalnızca son 4 hanenin saklanması** (#14): Şema değişikliği ve migration gerektiriyor.
-- **Audit log'un ana işlemle atomik yazılması** (#16): Outbox veya aynı Unit of Work.
-- **Çoklu instance'ta worker'lar** (#17): RowVersion çift işlemeyi engeller ama dağıtık kilit (Redis lock) önerilir; snapshot'lar hâlâ çoğalabilir.
-- **Hata mesajları:** `ExceptionHandlingMiddleware` tüm `InvalidOperationException` mesajlarını istemciye iletiyor; framework kaynaklı iç mesajlar sızabilir. Uygulamaya özel bir `BusinessRuleException` tipine geçilmeli.
-- **Hesap kilitleme DoS'u:** Kullanıcı adı bazlı kilit, saldırganın başkasının hesabını geçici olarak kilitlemesine izin verir; CAPTCHA veya IP+hesap kombinasyonu değerlendirilmeli.
-- **Diğer:** Swagger'da Bearer şeması, API sürümleme, listeleme uç noktalarında sayfalama, OpenTelemetry/Serilog, `App.tsx`'in bileşenlere bölünmesi, frontend testleri, e-posta doğrulama ve şifre sıfırlama.
+Güvenlik bulgularının tamamı kapatıldı. Kalan maddeler ürün ve operasyon geliştirmeleridir:
+
+- **E-posta doğrulama ve şifre sıfırlama:** Bir e-posta sağlayıcısı (SMTP/SendGrid vb.) seçilmesini gerektiriyor.
+- **OpenTelemetry metrik/trace:** Hangi toplayıcının (Prometheus, OTLP, Application Insights) kullanılacağına karar verilmeli; JSON loglar hazır.
+- **API sürümleme:** Mevcut istemcileri kırmamak için `/api/v1` geçişinin planlanması gerekiyor.
+- **`App.tsx`'in bileşenlere bölünmesi ve uçtan uca (Playwright) testler:** Davranış değiştirmeyen büyük bir refactor; ayrı bir iş olarak ele alınmalı.
+- **Kilitleme bypass'ı:** IP bazlı eşik, çok sayıda IP kullanan saldırgana hesap başına 50 deneme hakkı tanır; daha sıkı bir koruma için CAPTCHA veya 2FA eklenebilir.

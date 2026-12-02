@@ -8,7 +8,7 @@ TRadeTurk is a premium fintech/trading platform demo built with .NET, Clean Arch
 
 ## Features
 
-- JWT authentication with refresh token rotation and logout revoke
+- JWT authentication (JwtBearer) with HttpOnly-cookie refresh token rotation, reuse detection and logout revoke
 - Automatic 50,000 USDT demo wallet and masked virtual card on registration
 - Multi-market watchlist for BTC, ETH, BNB, SOL, XRP, ADA, DOGE, AVAX, DOT, LINK, MATIC, LTC, TRX, ATOM and NEAR
 - Market, limit, stop-loss and take-profit order flow
@@ -98,6 +98,7 @@ Tests avoid real Binance calls. Integration tests replace price and market servi
 ```bash
 dotnet test TRadeTurk.slnx
 cd frontend
+npm test
 npm run build
 ```
 

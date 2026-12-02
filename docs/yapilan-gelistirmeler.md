@@ -105,3 +105,7 @@ TRadeTurk, .NET 10 tabanlı backend ve React + TypeScript frontend'den oluşan b
 | Güvenlik | Audit log ve güvenlik sertleştirmesi; order/audit/snapshot test kapsamı |
 | İyileştirme | Kripto piyasa aramasının iyileştirilmesi (PR #1), kullanım kılavuzu |
 | Altyapı | SQL Server'a koşullu migration; Redis cache (in-memory yedekli); SignalR Redis backplane; Docker CD workflow'u |
+
+## 5. Güvenlik Sertleştirmesi (Aralık 2026)
+
+Tarama sonrası tespit edilen açıklar kapatıldı: yetkisiz veri erişimi (IDOR) uç noktaları kaldırıldı, SignalR hub'ı sunucudan istemciye tek yönlü hale getirildi, JWT altyapısı `JwtBearer`'a taşındı ve varsayılan secret kaldırıldı, refresh token HttpOnly cookie'ye taşındı, hesap kilitleme ve token yeniden kullanım tespiti eklendi, bekleyen emirler için bakiye rezervasyonu yapıldı, kart numarası yalnızca son 4 hane olarak saklanıyor, audit log atomik yazılıyor ve arka plan işleri dağıtık kilitle tek instance'ta çalışıyor. Ayrıntılar: [guvenlik-aciklari-ve-iyilestirmeler.md](guvenlik-aciklari-ve-iyilestirmeler.md).
