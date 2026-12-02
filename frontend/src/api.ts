@@ -3,6 +3,9 @@ import { z } from 'zod';
 import { API_BASE_URL } from './config';
 import type { AuthResultDto, MarketTickerDto, OrderDto, OrderResultDto, PortfolioHistoryPointDto, PortfolioSummaryDto, TradeMode, TradeResultDto, TransactionDto, UserDto, WalletDto } from './types';
 
+/** Instant trades are rejected by the API when the executed price moves more than this from the quoted price. */
+export const DEFAULT_MAX_SLIPPAGE_PERCENT = 2;
+
 const TOKEN_KEY = 'tradeturk_token';
 const REFRESH_TOKEN_KEY = 'tradeturk_refresh_token';
 
@@ -30,16 +33,37 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+// Only one refresh request may be in flight: refresh tokens are rotated on every use,
+// so parallel 401 responses must share the same refresh call.
+let refreshInFlight: Promise<string> | null = null;
+
+function refreshAccessToken(): Promise<string> {
+  if (!refreshInFlight) {
+    const refreshToken = tokenStore.refresh();
+    refreshInFlight = axios
+      .post<AuthResultDto>(`${API_BASE_URL}/api/auth/refresh`, { refreshToken })
+      .then((refreshed) => {
+        tokenStore.set(refreshed.data.token, refreshed.data.refreshToken);
+        return refreshed.data.token;
+      })
+      .finally(() => {
+        refreshInFlight = null;
+      });
+  }
+
+  return refreshInFlight;
+}
+
 api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const original = error.config;
-    if (error.response?.status === 401 && !original?._retry && tokenStore.refresh()) {
+    const isAuthEndpoint = typeof original?.url === 'string' && original.url.startsWith('/api/auth/');
+    if (error.response?.status === 401 && original && !original._retry && !isAuthEndpoint && tokenStore.refresh()) {
       original._retry = true;
       try {
-        const refreshed = await axios.post<AuthResultDto>(`${API_BASE_URL}/api/auth/refresh`, { refreshToken: tokenStore.refresh() });
-        tokenStore.set(refreshed.data.token, refreshed.data.refreshToken);
-        original.headers.Authorization = `Bearer ${refreshed.data.token}`;
+        const token = await refreshAccessToken();
+        original.headers.Authorization = `Bearer ${token}`;
         return api(original);
       } catch {
         tokenStore.clear();
@@ -50,16 +74,28 @@ api.interceptors.response.use(
       return Promise.reject(new Error('API sunucusuna ulasilamiyor. Lutfen backend servisinin calistigindan emin olun.'));
     }
 
-    const message = error.response?.data?.message ?? error.response?.data?.Message ?? error.message ?? 'Islem basarisiz oldu.';
+    const data = error.response?.data;
+    const validationMessage = Array.isArray(data?.errors) && data.errors.length > 0 ? data.errors[0]?.errorMessage : undefined;
+    const message = validationMessage ?? data?.message ?? data?.Message ?? error.message ?? 'Islem basarisiz oldu.';
     return Promise.reject(new Error(message));
   }
 );
 
+export const passwordSchema = z
+  .string()
+  .min(8)
+  .max(128)
+  .regex(/[A-Z]/)
+  .regex(/[a-z]/)
+  .regex(/[0-9]/);
+
+export const PASSWORD_RULES_MESSAGE = 'Sifre 8-128 karakter olmali; en az bir buyuk harf, bir kucuk harf ve bir rakam icermelidir.';
+
 export const registerSchema = z.object({
   fullName: z.string().min(2),
   email: z.string().email(),
-  userName: z.string().min(3),
-  password: z.string().min(8)
+  userName: z.string().min(3).max(80).regex(/^[A-Za-z0-9._-]+$/),
+  password: passwordSchema
 });
 
 export const loginSchema = z.object({
@@ -70,12 +106,13 @@ export const loginSchema = z.object({
 export const tradeSchema = z.object({
   symbol: z.string().min(1),
   amount: z.number().positive(),
-  requestedPrice: z.number().positive()
+  requestedPrice: z.number().positive(),
+  maxSlippagePercent: z.number().min(0).max(10).default(DEFAULT_MAX_SLIPPAGE_PERCENT)
 });
 
 export type RegisterRequest = z.infer<typeof registerSchema>;
 export type LoginRequest = z.infer<typeof loginSchema>;
-export type TradeRequest = z.infer<typeof tradeSchema>;
+export type TradeRequest = z.input<typeof tradeSchema>;
 
 function parseOrThrow<T>(schema: z.ZodType<T>, request: unknown, message: string): T {
   const result = schema.safeParse(request);
@@ -87,7 +124,7 @@ function parseOrThrow<T>(schema: z.ZodType<T>, request: unknown, message: string
 }
 
 export async function register(request: RegisterRequest): Promise<AuthResultDto> {
-  const body = parseOrThrow(registerSchema, request, 'Lutfen ad soyad, gecerli email, en az 3 karakter kullanici adi ve en az 8 karakter sifre girin.');
+  const body = parseOrThrow(registerSchema, request, `Lutfen ad soyad, gecerli email ve en az 3 karakterlik kullanici adi (harf, rakam, . _ -) girin. ${PASSWORD_RULES_MESSAGE}`);
   const response = await api.post<AuthResultDto>('/api/auth/register', body);
   tokenStore.set(response.data.token, response.data.refreshToken);
   return response.data;
@@ -119,6 +156,10 @@ export async function updateMe(request: Omit<UserDto, 'id'>): Promise<UserDto> {
 }
 
 export async function changePassword(request: { currentPassword: string; newPassword: string }): Promise<{ message: string }> {
+  if (!passwordSchema.safeParse(request.newPassword).success) {
+    throw new Error(PASSWORD_RULES_MESSAGE);
+  }
+
   const response = await api.put<{ message: string }>('/api/users/me/password', request);
   return response.data;
 }
