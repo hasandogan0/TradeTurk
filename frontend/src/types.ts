@@ -22,7 +22,6 @@ export type UserDto = {
 
 export type AuthResultDto = {
   token: string;
-  refreshToken: string;
   user: UserDto;
 };
 

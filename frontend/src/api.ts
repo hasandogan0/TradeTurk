@@ -6,24 +6,30 @@ import type { AuthResultDto, MarketTickerDto, OrderDto, OrderResultDto, Portfoli
 /** Instant trades are rejected by the API when the executed price moves more than this from the quoted price. */
 export const DEFAULT_MAX_SLIPPAGE_PERCENT = 2;
 
-const TOKEN_KEY = 'tradeturk_token';
-const REFRESH_TOKEN_KEY = 'tradeturk_refresh_token';
+/** Header required by the API on cookie-authenticated endpoints (refresh/logout) as CSRF protection. */
+const CSRF_HEADER = { 'X-TradeTurk-Csrf': '1' };
+
+// The access token lives only in memory, so an XSS payload cannot read it from storage.
+// The refresh token is an HttpOnly cookie set by the API and is never visible to JavaScript.
+let accessToken: string | null = null;
+const listeners = new Set<(token: string | null) => void>();
 
 export const tokenStore = {
-  get: () => sessionStorage.getItem(TOKEN_KEY),
-  refresh: () => sessionStorage.getItem(REFRESH_TOKEN_KEY),
-  set: (token: string, refreshToken?: string) => {
-    sessionStorage.setItem(TOKEN_KEY, token);
-    if (refreshToken) sessionStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
+  get: () => accessToken,
+  set: (token: string | null) => {
+    accessToken = token;
+    listeners.forEach((listener) => listener(token));
   },
-  clear: () => {
-    sessionStorage.removeItem(TOKEN_KEY);
-    sessionStorage.removeItem(REFRESH_TOKEN_KEY);
+  clear: () => tokenStore.set(null),
+  subscribe: (listener: (token: string | null) => void) => {
+    listeners.add(listener);
+    return () => { listeners.delete(listener); };
   }
 };
 
 export const api = axios.create({
   baseURL: API_BASE_URL,
+  withCredentials: true,
   headers: { 'Content-Type': 'application/json' }
 });
 
@@ -39,11 +45,10 @@ let refreshInFlight: Promise<string> | null = null;
 
 function refreshAccessToken(): Promise<string> {
   if (!refreshInFlight) {
-    const refreshToken = tokenStore.refresh();
     refreshInFlight = axios
-      .post<AuthResultDto>(`${API_BASE_URL}/api/auth/refresh`, { refreshToken })
+      .post<AuthResultDto>(`${API_BASE_URL}/api/auth/refresh`, null, { withCredentials: true, headers: CSRF_HEADER })
       .then((refreshed) => {
-        tokenStore.set(refreshed.data.token, refreshed.data.refreshToken);
+        tokenStore.set(refreshed.data.token);
         return refreshed.data.token;
       })
       .finally(() => {
@@ -59,7 +64,7 @@ api.interceptors.response.use(
   async (error) => {
     const original = error.config;
     const isAuthEndpoint = typeof original?.url === 'string' && original.url.startsWith('/api/auth/');
-    if (error.response?.status === 401 && original && !original._retry && !isAuthEndpoint && tokenStore.refresh()) {
+    if (error.response?.status === 401 && original && !original._retry && !isAuthEndpoint) {
       original._retry = true;
       try {
         const token = await refreshAccessToken();
@@ -126,23 +131,35 @@ function parseOrThrow<T>(schema: z.ZodType<T>, request: unknown, message: string
 export async function register(request: RegisterRequest): Promise<AuthResultDto> {
   const body = parseOrThrow(registerSchema, request, `Lutfen ad soyad, gecerli email ve en az 3 karakterlik kullanici adi (harf, rakam, . _ -) girin. ${PASSWORD_RULES_MESSAGE}`);
   const response = await api.post<AuthResultDto>('/api/auth/register', body);
-  tokenStore.set(response.data.token, response.data.refreshToken);
+  tokenStore.set(response.data.token);
   return response.data;
 }
 
 export async function login(request: LoginRequest): Promise<AuthResultDto> {
   const body = parseOrThrow(loginSchema, request, 'Lutfen email/kullanici adi ve sifrenizi kontrol edin.');
   const response = await api.post<AuthResultDto>('/api/auth/login', body);
-  tokenStore.set(response.data.token, response.data.refreshToken);
+  tokenStore.set(response.data.token);
   return response.data;
 }
 
 export async function logout(): Promise<void> {
-  const refreshToken = tokenStore.refresh();
-  if (refreshToken) {
-    await api.post('/api/auth/logout', { refreshToken });
+  try {
+    if (tokenStore.get()) {
+      await api.post('/api/auth/logout', null, { headers: CSRF_HEADER });
+    }
+  } finally {
+    tokenStore.clear();
   }
-  tokenStore.clear();
+}
+
+/** Restores a session after a page reload using the HttpOnly refresh cookie. Returns null when there is none. */
+export async function restoreSession(): Promise<string | null> {
+  try {
+    return await refreshAccessToken();
+  } catch {
+    tokenStore.clear();
+    return null;
+  }
 }
 
 export async function getMe(): Promise<UserDto> {

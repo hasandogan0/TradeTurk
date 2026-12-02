@@ -40,6 +40,7 @@ import {
   getWallet,
   login,
   logout as logoutRequest,
+  restoreSession,
   register,
   tokenStore,
   updateMe
@@ -69,6 +70,7 @@ const coinName = (symbol: string) => ({
 export function App() {
   const queryClient = useQueryClient();
   const [token, setToken] = useState(() => tokenStore.get());
+  const [restoringSession, setRestoringSession] = useState(() => !tokenStore.get());
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [page, setPage] = useState<Page>('dashboard');
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -101,6 +103,21 @@ export function App() {
       setToken(null);
     }
   }, [meQuery.isError]);
+
+  // Keep React state in sync with the in-memory token (refresh, failed refresh, logout).
+  useEffect(() => tokenStore.subscribe(setToken), []);
+
+  // After a page reload the access token is gone; try to restore the session from the HttpOnly refresh cookie.
+  useEffect(() => {
+    if (tokenStore.get()) return;
+    let cancelled = false;
+    void restoreSession().then((restored) => {
+      if (!cancelled && restored) setToken(restored);
+    }).finally(() => {
+      if (!cancelled) setRestoringSession(false);
+    });
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     if (!marketQuery.data) return;
@@ -244,6 +261,10 @@ export function App() {
 
   function toggleFavorite(symbol: string) {
     setFavorites((current) => current.includes(symbol) ? current.filter((item) => item !== symbol) : [...current, symbol]);
+  }
+
+  if (!token && restoringSession) {
+    return <div className="grid min-h-screen place-items-center bg-ink text-slate-300"><Loader2 aria-label="Oturum yükleniyor" className="animate-spin" size={32} /></div>;
   }
 
   if (!token) {

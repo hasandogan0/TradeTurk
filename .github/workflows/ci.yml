@@ -50,6 +50,10 @@ jobs:
         working-directory: frontend
         run: npm audit --audit-level=high --omit=dev
 
+      - name: Frontend tests
+        working-directory: frontend
+        run: npm test
+
       - name: Frontend build
         working-directory: frontend
         run: npm run build
