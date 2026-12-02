@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using FluentValidation;
+using TRadeTurk.Domain.Exceptions;
 
 namespace TRadeTurk.WebAPI.Middleware;
 
@@ -23,7 +24,15 @@ public class ExceptionHandlingMiddleware
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "An unhandled exception has occurred.");
+            if (ex is DomainException or ValidationException or UnauthorizedAccessException)
+            {
+                _logger.LogInformation("Request rejected: {ExceptionType} {Message}", ex.GetType().Name, ex.Message);
+            }
+            else
+            {
+                _logger.LogError(ex, "An unhandled exception has occurred.");
+            }
+
             await HandleExceptionAsync(context, ex);
         }
     }
@@ -41,6 +50,9 @@ public class ExceptionHandlingMiddleware
         var message = "Sunucu tarafinda bir hata olustu.";
         object? errors = null;
 
+        // Only exception types that carry user-safe messages are echoed back. Framework
+        // exceptions (including plain InvalidOperationException/ArgumentException) may
+        // contain internal details, so they get a generic message.
         switch (exception)
         {
             case ValidationException validationException:
@@ -50,17 +62,18 @@ public class ExceptionHandlingMiddleware
                 break;
             case UnauthorizedAccessException unauthorizedAccessException:
                 statusCode = (int)HttpStatusCode.Unauthorized;
-                message = string.IsNullOrWhiteSpace(unauthorizedAccessException.Message)
+                message = unauthorizedAccessException.Message.StartsWith("Attempted to perform", StringComparison.Ordinal)
                     ? "Bu islem icin yetkiniz yok."
                     : unauthorizedAccessException.Message;
                 break;
-            case InvalidOperationException invalidOperationException:
+            case DomainException domainException:
                 statusCode = (int)HttpStatusCode.BadRequest;
-                message = invalidOperationException.Message;
+                message = domainException.Message;
                 break;
-            case ArgumentException argumentException:
+            case ArgumentException:
+            case BadHttpRequestException:
                 statusCode = (int)HttpStatusCode.BadRequest;
-                message = argumentException.Message;
+                message = "Gecersiz istek.";
                 break;
         }
 
@@ -71,6 +84,7 @@ public class ExceptionHandlingMiddleware
             StatusCode = statusCode,
             Message = message,
             Errors = errors,
+            TraceId = context.TraceIdentifier,
             Timestamp = DateTime.UtcNow
         };
 

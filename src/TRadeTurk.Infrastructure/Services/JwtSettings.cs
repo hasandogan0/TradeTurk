@@ -1,5 +1,6 @@
 using System.Text;
 using Microsoft.Extensions.Configuration;
+using Microsoft.IdentityModel.Tokens;
 
 namespace TRadeTurk.Infrastructure.Services;
 
@@ -10,6 +11,9 @@ namespace TRadeTurk.Infrastructure.Services;
 public sealed record JwtSettings(string Issuer, string Audience, string Secret, TimeSpan AccessTokenLifetime)
 {
     public const int MinimumSecretBytes = 32;
+    public static readonly TimeSpan ClockSkew = TimeSpan.FromSeconds(30);
+
+    public SymmetricSecurityKey SigningKey => new(Encoding.UTF8.GetBytes(Secret));
 
     public static JwtSettings FromConfiguration(IConfiguration configuration)
     {
@@ -32,4 +36,20 @@ public sealed record JwtSettings(string Issuer, string Audience, string Secret, 
             secret,
             TimeSpan.FromMinutes(minutes));
     }
+
+    public TokenValidationParameters CreateValidationParameters() => new()
+    {
+        ValidateIssuer = true,
+        ValidIssuer = Issuer,
+        ValidateAudience = true,
+        ValidAudience = Audience,
+        ValidateLifetime = true,
+        RequireExpirationTime = true,
+        RequireSignedTokens = true,
+        ValidateIssuerSigningKey = true,
+        IssuerSigningKey = SigningKey,
+        ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
+        ClockSkew = ClockSkew,
+        NameClaimType = System.Security.Claims.ClaimTypes.Name
+    };
 }

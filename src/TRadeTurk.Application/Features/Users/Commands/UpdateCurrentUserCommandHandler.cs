@@ -2,6 +2,7 @@ using MediatR;
 using TRadeTurk.Application.Common.Interfaces;
 using TRadeTurk.Application.DTOs;
 using TRadeTurk.Domain.Entities;
+using TRadeTurk.Domain.Exceptions;
 
 namespace TRadeTurk.Application.Features.Users.Commands;
 
@@ -28,7 +29,7 @@ public class UpdateCurrentUserCommandHandler : IRequestHandler<UpdateCurrentUser
             cancellationToken);
         if (duplicates.Any())
         {
-            throw new InvalidOperationException("Bu email veya kullanici adi zaten kullaniliyor.");
+            throw new DomainException("Bu email veya kullanici adi zaten kullaniliyor.");
         }
 
         user.UpdateProfile(request.FullName, email, userName, request.PreferredCurrency, request.ThemePreference);

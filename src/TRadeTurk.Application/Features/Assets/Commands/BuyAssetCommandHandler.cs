@@ -5,6 +5,7 @@ using TRadeTurk.Application.DTOs;
 using TRadeTurk.Domain.Entities;
 using TRadeTurk.Domain.Enums;
 using TRadeTurk.Application.Features.Orders;
+using TRadeTurk.Domain.Exceptions;
 
 namespace TRadeTurk.Application.Features.Assets.Commands;
 
@@ -41,7 +42,7 @@ public class BuyAssetCommandHandler : IRequestHandler<BuyAssetCommand, Transacti
 
     public async Task<TransactionResultDto> Handle(BuyAssetCommand request, CancellationToken cancellationToken)
     {
-        var userId = _currentUserContext.UserId ?? throw new InvalidOperationException("Oturum bulunamadi.");
+        var userId = _currentUserContext.UserId ?? throw new UnauthorizedAccessException("Oturum bulunamadi.");
         var symbol = request.Symbol.Trim().ToUpperInvariant();
         var wallet = (await _walletRepository.FindAsync(w => w.UserId == userId, cancellationToken)).FirstOrDefault();
 
@@ -105,8 +106,8 @@ public class BuyAssetCommandHandler : IRequestHandler<BuyAssetCommand, Transacti
             transaction.MarkAsCompleted();
             await _transactionRepository.AddAsync(transaction, cancellationToken);
 
+            await _auditService.StageAsync(userId, $"Buy {symbol}", cancellationToken);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
-            await _auditService.LogAsync(userId, $"Buy {symbol}", cancellationToken);
 
             return new TransactionResultDto
             {
@@ -118,7 +119,7 @@ public class BuyAssetCommandHandler : IRequestHandler<BuyAssetCommand, Transacti
                 SlippageAmount = slippageDifference
             };
         }
-        catch (InvalidOperationException ex)
+        catch (DomainException ex)
         {
             return new TransactionResultDto { IsSuccess = false, Message = ex.Message };
         }

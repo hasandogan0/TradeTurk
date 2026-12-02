@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using TRadeTurk.Application.Common.Interfaces;
 using TRadeTurk.Infrastructure.Data;
+using TRadeTurk.Domain.Exceptions;
 
 namespace TRadeTurk.Infrastructure.Repositories;
 
@@ -21,7 +22,7 @@ public class UnitOfWork : IUnitOfWork
         }
         catch (DbUpdateConcurrencyException ex)
         {
-            throw new InvalidOperationException("Kayit baska bir islem tarafindan degistirildi. Lutfen tekrar deneyin.", ex);
+            throw new DomainException("Kayit baska bir islem tarafindan degistirildi. Lutfen tekrar deneyin.", ex);
         }
     }
 

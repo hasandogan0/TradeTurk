@@ -13,6 +13,7 @@ public class ProcessPendingOrdersCommandHandler : IRequestHandler<ProcessPending
     private readonly IRepository<Transaction> _transactionRepository;
     private readonly IPriceProviderContext _priceProviderContext;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IAuditService _auditService;
 
     public ProcessPendingOrdersCommandHandler(
         IRepository<Order> orderRepository,
@@ -20,8 +21,10 @@ public class ProcessPendingOrdersCommandHandler : IRequestHandler<ProcessPending
         IRepository<Asset> assetRepository,
         IRepository<Transaction> transactionRepository,
         IPriceProviderContext priceProviderContext,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        IAuditService auditService)
     {
+        _auditService = auditService;
         _orderRepository = orderRepository;
         _walletRepository = walletRepository;
         _assetRepository = assetRepository;
@@ -59,12 +62,14 @@ public class ProcessPendingOrdersCommandHandler : IRequestHandler<ProcessPending
                 order.Fail();
                 _orderRepository.Update(order);
                 result.Failed.Add(ToProcessed(order));
+                await _auditService.StageAsync(order.UserId, $"OrderFail {order.Symbol}", cancellationToken);
                 continue;
             }
 
             await executor.ExecuteAsync(order, currentPrice, cancellationToken);
             _orderRepository.Update(order);
             result.Filled.Add(ToProcessed(order));
+            await _auditService.StageAsync(order.UserId, $"OrderFill {order.Symbol}", cancellationToken);
         }
 
         // Persist failures too; otherwise failed orders would be re-evaluated forever.

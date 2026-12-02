@@ -20,7 +20,7 @@ public class GetOpenOrdersQueryHandler : IRequestHandler<GetOpenOrdersQuery, IRe
 
     public async Task<IReadOnlyCollection<OrderDto>> Handle(GetOpenOrdersQuery request, CancellationToken cancellationToken)
     {
-        var userId = _currentUserContext.UserId ?? throw new InvalidOperationException("Oturum bulunamadi.");
+        var userId = _currentUserContext.UserId ?? throw new UnauthorizedAccessException("Oturum bulunamadi.");
         return (await _orderRepository.FindAsync(o => o.UserId == userId && o.Status == OrderStatus.Pending, cancellationToken))
             .OrderByDescending(o => o.CreatedAt)
             .Select(OrderMapping.ToDto)

@@ -2,6 +2,7 @@ using TRadeTurk.Application.Common;
 using TRadeTurk.Application.Common.Interfaces;
 using TRadeTurk.Domain.Entities;
 using TRadeTurk.Domain.Enums;
+using TRadeTurk.Domain.Exceptions;
 
 namespace TRadeTurk.Application.Features.Orders;
 
@@ -51,7 +52,7 @@ internal sealed class OrderExecutionService
     public async Task ExecuteAsync(Order order, decimal executedPrice, CancellationToken cancellationToken)
     {
         var wallet = (await _walletRepository.FindAsync(w => w.UserId == order.UserId, cancellationToken)).FirstOrDefault()
-            ?? throw new InvalidOperationException("Cuzdan bulunamadi.");
+            ?? throw new DomainException("Cuzdan bulunamadi.");
 
         var commissionBase = order.Quantity * executedPrice;
         var commission = commissionBase * TradingConstants.CommissionRate;
@@ -77,7 +78,7 @@ internal sealed class OrderExecutionService
         else
         {
             var asset = (await _assetRepository.FindAsync(a => a.UserId == order.UserId && a.WalletId == wallet.Id && a.Symbol == order.Symbol, cancellationToken)).FirstOrDefault()
-                ?? throw new InvalidOperationException("Yetersiz kripto varlik.");
+                ?? throw new DomainException("Yetersiz kripto varlik.");
 
             asset.DeductAmount(order.Quantity);
             _assetRepository.Update(asset);

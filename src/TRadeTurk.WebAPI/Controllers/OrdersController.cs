@@ -37,10 +37,10 @@ public class OrdersController : ControllerBase
     }
 
     [HttpGet("history")]
-    public async Task<IActionResult> History()
+    public async Task<IActionResult> History([FromQuery] int page = 1, [FromQuery] int pageSize = 50)
     {
         User.SetCurrentUserFromClaims(_currentUserContext);
-        return Ok(await _mediator.Send(new GetOrderHistoryQuery()));
+        return Ok(await _mediator.Send(new GetOrderHistoryQuery { Page = page, PageSize = pageSize }));
     }
 
     [HttpGet("{id:guid}")]

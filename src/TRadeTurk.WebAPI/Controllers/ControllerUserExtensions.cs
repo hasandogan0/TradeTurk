@@ -10,7 +10,7 @@ internal static class ControllerUserExtensions
         var value = user.FindFirstValue(ClaimTypes.NameIdentifier) ?? user.FindFirstValue("sub");
         if (!Guid.TryParse(value, out var userId))
         {
-            throw new InvalidOperationException("Oturum bilgisi gecersiz.");
+            throw new UnauthorizedAccessException("Oturum bilgisi gecersiz.");
         }
 
         return userId;

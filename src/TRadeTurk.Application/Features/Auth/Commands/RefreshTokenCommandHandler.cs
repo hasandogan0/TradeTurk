@@ -54,8 +54,8 @@ public class RefreshTokenCommandHandler : IRequestHandler<RefreshTokenCommand, A
                 _refreshTokenRepository.Update(active);
             }
 
+            await _auditService.StageAsync(token.UserId, "RefreshTokenReuseDetected", cancellationToken);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
-            await _auditService.LogAsync(token.UserId, "RefreshTokenReuseDetected", cancellationToken);
             throw new UnauthorizedAccessException("Refresh token gecersiz veya suresi dolmus.");
         }
 

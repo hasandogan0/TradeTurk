@@ -3,16 +3,21 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using TRadeTurk.Application.Features.Portfolio.Commands;
+using TRadeTurk.Infrastructure.Services;
 
 namespace TRadeTurk.Infrastructure.BackgroundJobs;
 
 public class PortfolioSnapshotWorker : BackgroundService
 {
+    private static readonly TimeSpan Interval = TimeSpan.FromMinutes(5);
+
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<PortfolioSnapshotWorker> _logger;
+    private readonly IDistributedLockService _lockService;
 
-    public PortfolioSnapshotWorker(IServiceScopeFactory scopeFactory, ILogger<PortfolioSnapshotWorker> logger)
+    public PortfolioSnapshotWorker(IServiceScopeFactory scopeFactory, ILogger<PortfolioSnapshotWorker> logger, IDistributedLockService lockService)
     {
+        _lockService = lockService;
         _scopeFactory = scopeFactory;
         _logger = logger;
     }
@@ -23,6 +28,15 @@ public class PortfolioSnapshotWorker : BackgroundService
         {
             try
             {
+                // The lease is intentionally not released: it expires shortly before the next run,
+                // so across all instances only one snapshot round is taken per interval.
+                var lease = await _lockService.TryAcquireAsync("portfolio-snapshots", Interval - TimeSpan.FromSeconds(15), stoppingToken);
+                if (lease == null)
+                {
+                    await Task.Delay(Interval, stoppingToken);
+                    continue;
+                }
+
                 using var scope = _scopeFactory.CreateScope();
                 var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
                 var created = await mediator.Send(new CreatePortfolioSnapshotsCommand(), stoppingToken);
@@ -33,7 +47,7 @@ public class PortfolioSnapshotWorker : BackgroundService
                 _logger.LogWarning(ex, "Portfolio snapshot worker failed.");
             }
 
-            await Task.Delay(TimeSpan.FromMinutes(5), stoppingToken);
+            await Task.Delay(Interval, stoppingToken);
         }
     }
 }

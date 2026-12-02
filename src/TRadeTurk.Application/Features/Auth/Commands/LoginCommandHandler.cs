@@ -2,6 +2,7 @@ using MediatR;
 using TRadeTurk.Application.Common.Interfaces;
 using TRadeTurk.Application.DTOs;
 using TRadeTurk.Domain.Entities;
+using TRadeTurk.Domain.Exceptions;
 
 namespace TRadeTurk.Application.Features.Auth.Commands;
 
@@ -42,7 +43,7 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, AuthResultDto>
         if (await _loginAttemptService.IsLockedOutAsync(key, cancellationToken))
         {
             await _auditService.LogAsync(null, "LoginLockedOut", cancellationToken);
-            throw new InvalidOperationException("Cok fazla basarisiz giris denemesi. Lutfen daha sonra tekrar deneyin.");
+            throw new DomainException("Cok fazla basarisiz giris denemesi. Lutfen daha sonra tekrar deneyin.");
         }
 
         var user = (await _userRepository.FindAsync(u => u.Email == key || u.UserName.ToLower() == key, cancellationToken)).FirstOrDefault();
@@ -51,15 +52,15 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, AuthResultDto>
         {
             await _loginAttemptService.RegisterFailureAsync(key, cancellationToken);
             await _auditService.LogAsync(user?.Id, "LoginFailed", cancellationToken);
-            throw new InvalidOperationException("Email/kullanici adi veya sifre hatali.");
+            throw new DomainException("Email/kullanici adi veya sifre hatali.");
         }
 
         await _loginAttemptService.ResetAsync(key, cancellationToken);
 
         var refreshToken = _refreshTokenService.CreateRefreshToken();
         await _refreshTokenRepository.AddAsync(new RefreshToken(user.Id, _refreshTokenService.Hash(refreshToken), _refreshTokenService.GetExpiry()), cancellationToken);
+        await _auditService.StageAsync(user.Id, "Login", cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
-        await _auditService.LogAsync(user.Id, "Login", cancellationToken);
 
         return new AuthResultDto
         {

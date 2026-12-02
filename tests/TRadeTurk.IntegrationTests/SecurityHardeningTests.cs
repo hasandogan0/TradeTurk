@@ -73,17 +73,17 @@ public class SecurityHardeningTests
     public async Task ReusedRefreshToken_ShouldRevokeTheWholeSession()
     {
         await using var factory = new TestWebApplicationFactory();
-        var client = factory.CreateClient();
-        var auth = await LoginAsync(client);
+        var client = factory.CreateCookielessClient();
+        var session = await client.LoginAsync(Email, Password);
 
-        var first = await client.PostAsJsonAsync("/api/auth/refresh", new { refreshToken = auth.RefreshToken });
+        var first = await client.RefreshAsync(session.RefreshCookie);
         first.StatusCode.Should().Be(HttpStatusCode.OK);
-        var rotated = await first.Content.ReadFromJsonAsync<AuthResponse>();
+        var rotatedCookie = first.ReadRefreshCookie();
 
-        var reuse = await client.PostAsJsonAsync("/api/auth/refresh", new { refreshToken = auth.RefreshToken });
+        var reuse = await client.RefreshAsync(session.RefreshCookie);
         reuse.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
 
-        var afterReuse = await client.PostAsJsonAsync("/api/auth/refresh", new { refreshToken = rotated!.RefreshToken });
+        var afterReuse = await client.RefreshAsync(rotatedCookie);
         afterReuse.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
@@ -103,14 +103,14 @@ public class SecurityHardeningTests
     public async Task ChangePassword_ShouldRevokeExistingRefreshTokens()
     {
         await using var factory = new TestWebApplicationFactory();
-        var client = factory.CreateClient();
-        var auth = await LoginAsync(client);
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth.Token);
+        var client = factory.CreateCookielessClient();
+        var session = await client.LoginAsync(Email, Password);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", session.Token);
 
         var change = await client.PutAsJsonAsync("/api/users/me/password", new { currentPassword = Password, newPassword = "NewSecret123" });
         change.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        var refresh = await client.PostAsJsonAsync("/api/auth/refresh", new { refreshToken = auth.RefreshToken });
+        var refresh = await client.RefreshAsync(session.RefreshCookie);
         refresh.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
@@ -118,15 +118,14 @@ public class SecurityHardeningTests
     public async Task Logout_WithAnotherUsersRefreshToken_ShouldNotRevokeIt()
     {
         await using var factory = new TestWebApplicationFactory();
-        var victimClient = factory.CreateClient();
-        var victim = await LoginAsync(victimClient);
+        var victimClient = factory.CreateCookielessClient();
+        var victim = await victimClient.LoginAsync(Email, Password);
 
-        var attacker = factory.CreateClient();
+        var attacker = factory.CreateCookielessClient();
         var attackerAuth = await RegisterAsync(attacker, "attacker@example.com", "attacker");
-        attacker.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", attackerAuth.Token);
-        await attacker.PostAsJsonAsync("/api/auth/logout", new { refreshToken = victim.RefreshToken });
+        await attacker.LogoutAsync(attackerAuth.Token, victim.RefreshCookie);
 
-        var refresh = await victimClient.PostAsJsonAsync("/api/auth/refresh", new { refreshToken = victim.RefreshToken });
+        var refresh = await victimClient.RefreshAsync(victim.RefreshCookie);
         refresh.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
@@ -214,13 +213,6 @@ public class SecurityHardeningTests
         response.Headers.GetValues("X-Frame-Options").Should().Contain("DENY");
     }
 
-    private static async Task<AuthResponse> LoginAsync(HttpClient client)
-    {
-        var response = await client.PostAsJsonAsync("/api/auth/login", new { emailOrUserName = Email, password = Password });
-        response.EnsureSuccessStatusCode();
-        return (await response.Content.ReadFromJsonAsync<AuthResponse>())!;
-    }
-
     private static async Task<AuthResponse> RegisterAsync(HttpClient client, string email, string userName)
     {
         var response = await client.PostAsJsonAsync("/api/auth/register", new { fullName = "Other User", email, userName, password = "Other12345!" });
@@ -236,6 +228,5 @@ public class SecurityHardeningTests
     private sealed class AuthResponse
     {
         public string Token { get; set; } = string.Empty;
-        public string RefreshToken { get; set; } = string.Empty;
     }
 }

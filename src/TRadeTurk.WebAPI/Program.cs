@@ -1,11 +1,12 @@
 using FluentValidation;
 using StackExchange.Redis;
 using System.Text;
-using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using System.Net;
 using System.Security.Claims;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.OpenApi;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using TRadeTurk.Application.Common.Behaviors;
@@ -21,16 +22,36 @@ using TRadeTurk.WebAPI.Middleware;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Fail fast when the JWT secret is missing or too short instead of silently using a public default.
-JwtSettings.FromConfiguration(builder.Configuration);
-
-var redisConnection = builder.Configuration.GetConnectionString("Redis")
-    ?? builder.Configuration["Redis:ConnectionString"]
-    ?? "localhost:6379";
+var redisConnection = RedisConfiguration.GetConnectionString(builder.Configuration);
 
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
+builder.Services.AddSwaggerGen(options =>
+{
+    options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    {
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT",
+        Description = "Access token from /api/auth/login (without the 'Bearer ' prefix)."
+    });
+    options.AddSecurityRequirement(document => new OpenApiSecurityRequirement
+    {
+        [new OpenApiSecuritySchemeReference("Bearer", document)] = []
+    });
+});
+
+if (!builder.Environment.IsDevelopment())
+{
+    // Structured JSON logs for log collectors in non-development environments.
+    builder.Logging.ClearProviders();
+    builder.Logging.AddJsonConsole(options =>
+    {
+        options.IncludeScopes = true;
+        options.UseUtcTimestamp = true;
+        options.TimestampFormat = "yyyy-MM-ddTHH:mm:ss.fffZ ";
+    });
+}
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("Frontend", policy =>
@@ -59,8 +80,28 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IAuditService, AuditLoggingService>();
 builder.Services.AddScoped<ILoginAttemptService, LoginAttemptService>();
 
-builder.Services.AddAuthentication("Bearer")
-    .AddScheme<AuthenticationSchemeOptions, JwtAuthenticationHandler>("Bearer", _ => { });
+var jwtSettings = JwtSettings.FromConfiguration(builder.Configuration);
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.MapInboundClaims = false;
+        options.TokenValidationParameters = jwtSettings.CreateValidationParameters();
+        options.Events = new JwtBearerEvents
+        {
+            // Browsers cannot send headers on WebSocket/SSE connections, so SignalR passes the
+            // token in the query string. Accept it only for the hub endpoint.
+            OnMessageReceived = context =>
+            {
+                var accessToken = context.Request.Query["access_token"];
+                if (!string.IsNullOrEmpty(accessToken) && context.HttpContext.Request.Path.StartsWithSegments(HubRoutes.PriceHub))
+                {
+                    context.Token = accessToken;
+                }
+
+                return Task.CompletedTask;
+            }
+        };
+    });
 builder.Services.AddAuthorization();
 builder.Services.AddRateLimiter(options =>
 {
@@ -128,6 +169,7 @@ builder.Services.AddScoped<IPriceProviderStrategy, BinancePriceProviderStrategy>
 builder.Services.AddScoped<IPriceProviderStrategy, MockPriceProviderStrategy>();
 builder.Services.AddScoped<IPriceProviderContext, PriceProviderContext>();
 
+builder.Services.AddSingleton<IDistributedLockService, RedisDistributedLockService>();
 builder.Services.AddHostedService<BinanceDataWorker>();
 builder.Services.AddHostedService<PendingOrderWorker>();
 builder.Services.AddHostedService<PortfolioSnapshotWorker>();
@@ -168,7 +210,7 @@ app.UseRateLimiter();
 app.UseAuthorization();
 
 app.MapControllers();
-app.MapHub<PriceHub>(JwtAuthenticationHandler.HubPath);
+app.MapHub<PriceHub>(HubRoutes.PriceHub);
 app.MapHealthChecks("/health");
 
 using (var scope = app.Services.CreateScope())

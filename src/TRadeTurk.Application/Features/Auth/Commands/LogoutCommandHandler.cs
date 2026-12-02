@@ -30,7 +30,7 @@ public class LogoutCommandHandler : IRequestHandler<LogoutCommand>
 
         token.Revoke();
         _refreshTokenRepository.Update(token);
+        await _auditService.StageAsync(token.UserId, "Logout", cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
-        await _auditService.LogAsync(token.UserId, "Logout", cancellationToken);
     }
 }

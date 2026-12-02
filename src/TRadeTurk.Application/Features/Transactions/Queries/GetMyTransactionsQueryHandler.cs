@@ -16,10 +16,10 @@ public class GetMyTransactionsQueryHandler : IRequestHandler<GetMyTransactionsQu
 
     public async Task<IReadOnlyCollection<TransactionDto>> Handle(GetMyTransactionsQuery request, CancellationToken cancellationToken)
     {
-        var transactions = await _transactionRepository.FindAsync(t => t.UserId == request.UserId, cancellationToken);
+        var (skip, take) = TRadeTurk.Application.Common.Paging.Normalize(request.Page, request.PageSize);
+        var transactions = await _transactionRepository.FindPageAsync(t => t.UserId == request.UserId, skip, take, cancellationToken);
 
         return transactions
-            .OrderByDescending(t => t.CreatedAt)
             .Select(t => new TransactionDto
             {
                 Id = t.Id,

@@ -26,7 +26,8 @@ public class ProcessPendingOrdersTests
             new InMemoryRepository<Asset>(),
             new InMemoryRepository<Transaction>(),
             priceProvider.Object,
-            new NoOpUnitOfWork());
+            new NoOpUnitOfWork(),
+            Mock.Of<IAuditService>());
 
         var result = await handler.Handle(new ProcessPendingOrdersCommand(), CancellationToken.None);
 
@@ -51,7 +52,8 @@ public class ProcessPendingOrdersTests
             new InMemoryRepository<Asset>(),
             new InMemoryRepository<Transaction>(),
             priceProvider.Object,
-            new NoOpUnitOfWork());
+            new NoOpUnitOfWork(),
+            Mock.Of<IAuditService>());
 
         var result = await handler.Handle(new ProcessPendingOrdersCommand(), CancellationToken.None);
 

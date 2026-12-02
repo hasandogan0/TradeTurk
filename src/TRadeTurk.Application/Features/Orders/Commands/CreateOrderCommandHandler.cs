@@ -3,6 +3,7 @@ using TRadeTurk.Application.Common;
 using TRadeTurk.Application.Common.Interfaces;
 using TRadeTurk.Application.DTOs;
 using TRadeTurk.Domain.Entities;
+using TRadeTurk.Domain.Exceptions;
 
 namespace TRadeTurk.Application.Features.Orders.Commands;
 
@@ -39,7 +40,7 @@ public class CreateOrderCommandHandler : IRequestHandler<CreateOrderCommand, Ord
 
     public async Task<OrderResultDto> Handle(CreateOrderCommand request, CancellationToken cancellationToken)
     {
-        var userId = _currentUserContext.UserId ?? throw new InvalidOperationException("Oturum bulunamadi.");
+        var userId = _currentUserContext.UserId ?? throw new UnauthorizedAccessException("Oturum bulunamadi.");
         var symbol = request.Symbol.Trim().ToUpperInvariant();
         if (!MarketSymbols.IsSupported(symbol))
         {
@@ -76,8 +77,8 @@ public class CreateOrderCommandHandler : IRequestHandler<CreateOrderCommand, Ord
             }
 
             await _orderRepository.AddAsync(order, cancellationToken);
+            await _auditService.StageAsync(userId, $"OrderCreate {symbol} {request.Side} {request.Type}", cancellationToken);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
-            await _auditService.LogAsync(userId, $"OrderCreate {symbol} {request.Side} {request.Type}", cancellationToken);
 
             return new OrderResultDto
             {
@@ -86,7 +87,7 @@ public class CreateOrderCommandHandler : IRequestHandler<CreateOrderCommand, Ord
                 Order = OrderMapping.ToDto(order)
             };
         }
-        catch (InvalidOperationException ex)
+        catch (DomainException ex)
         {
             return new OrderResultDto { IsSuccess = false, Message = ex.Message };
         }

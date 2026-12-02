@@ -1,6 +1,7 @@
 using MediatR;
 using TRadeTurk.Application.Common.Interfaces;
 using TRadeTurk.Domain.Entities;
+using TRadeTurk.Domain.Exceptions;
 
 namespace TRadeTurk.Application.Features.Users.Commands;
 
@@ -32,7 +33,7 @@ public class ChangePasswordCommandHandler : IRequestHandler<ChangePasswordComman
         if (user == null) return false;
         if (!_passwordHasher.Verify(request.CurrentPassword, user.PasswordHash))
         {
-            throw new InvalidOperationException("Mevcut sifre hatali.");
+            throw new DomainException("Mevcut sifre hatali.");
         }
 
         user.ChangePasswordHash(_passwordHasher.Hash(request.NewPassword));
@@ -46,8 +47,8 @@ public class ChangePasswordCommandHandler : IRequestHandler<ChangePasswordComman
             _refreshTokenRepository.Update(token);
         }
 
+        await _auditService.StageAsync(user.Id, "PasswordChange", cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
-        await _auditService.LogAsync(user.Id, "PasswordChange", cancellationToken);
         return true;
     }
 }

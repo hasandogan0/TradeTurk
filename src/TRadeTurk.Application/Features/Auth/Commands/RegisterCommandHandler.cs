@@ -2,6 +2,7 @@ using MediatR;
 using TRadeTurk.Application.Common.Interfaces;
 using TRadeTurk.Application.DTOs;
 using TRadeTurk.Domain.Entities;
+using TRadeTurk.Domain.Exceptions;
 
 namespace TRadeTurk.Application.Features.Auth.Commands;
 
@@ -51,7 +52,7 @@ public class RegisterCommandHandler : IRequestHandler<RegisterCommand, AuthResul
         var existing = await _userRepository.FindAsync(u => u.Email == email || u.UserName == userName, cancellationToken);
         if (existing.Any())
         {
-            throw new InvalidOperationException("Bu email veya kullanici adi zaten kullaniliyor.");
+            throw new DomainException("Bu email veya kullanici adi zaten kullaniliyor.");
         }
 
         var user = new User(request.FullName, email, userName, _passwordHasher.Hash(request.Password));
@@ -63,8 +64,8 @@ public class RegisterCommandHandler : IRequestHandler<RegisterCommand, AuthResul
         await _cardRepository.AddAsync(card, cancellationToken);
         var refreshToken = _refreshTokenService.CreateRefreshToken();
         await _refreshTokenRepository.AddAsync(new RefreshToken(user.Id, _refreshTokenService.Hash(refreshToken), _refreshTokenService.GetExpiry()), cancellationToken);
+        await _auditService.StageAsync(user.Id, "Register", cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
-        await _auditService.LogAsync(user.Id, "Register", cancellationToken);
 
         return new AuthResultDto
         {
