@@ -27,3 +27,7 @@ npm run build
 - market endpoints return supported symbols and deterministic tickers
 - advanced order endpoints create, list and cancel orders
 - portfolio history endpoint returns authenticated user snapshot data
+- security hardening: removed `userId` routes, unsigned/malformed tokens, account lockout, refresh token reuse,
+  password policy and session revocation, foreign logout, unsupported symbols, balance/asset reservation,
+  slippage guard, security headers and health check
+- pending order processing (failed orders persisted, own reservation used on execution)

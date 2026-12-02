@@ -2,30 +2,32 @@
 
 Bu belge, kaynak kodun statik incelemesiyle hazırlanmıştır (2 Aralık 2026). Bulgular önem derecesine göre sıralanmıştır. Dosya yolları repo köküne göredir.
 
+> **Güncelleme (2 Aralık 2026):** Bulguların büyük kısmı düzeltildi. Her maddenin durumu aşağıdaki tabloda, yapılan değişikliklerin özeti ise belgenin sonundaki **"Düzeltme Durumu"** bölümündedir. Aşağıdaki ayrıntılı açıklamalar, düzeltme öncesi durumu kayıt amacıyla anlatır.
+
 **Önem dereceleri:** 🔴 Kritik · 🟠 Yüksek · 🟡 Orta · 🔵 Düşük / iyileştirme
 
 ## Özet Tablo
 
-| # | Bulgu | Derece |
-|---|---|---|
-| 1 | `/api/wallet/{userId}` ve `/api/assets/{userId}` ile başka kullanıcıların verisine erişim (IDOR) | 🔴 |
-| 2 | SignalR `PriceHub.SendPriceUpdate` herkese açık – sahte fiyat yayını | 🔴 |
-| 3 | Koda gömülü varsayılan JWT secret'ı | 🔴 |
-| 4 | docker-compose'da Development ortamı, varsayılan şifreler, dışa açık Redis/SQL portları | 🟠 |
-| 5 | Şifre değiştirme doğrulaması yok, oturumlar iptal edilmiyor | 🟠 |
-| 6 | Giriş denemelerine karşı hesap kilitleme / brute-force koruması yok | 🟠 |
-| 7 | Refresh token yeniden kullanım tespiti yok; logout token sahipliğini kontrol etmiyor | 🟠 |
-| 8 | Bekleyen emirler bakiye rezerve etmiyor; başarısız emirler kaydedilmeyebiliyor | 🟠 |
-| 9 | Kullanıcı girdisi Binance URL'ine encode edilmeden ekleniyor; trade uç noktasında sembol kontrolü yok | 🟡 |
-| 10 | Kendi yazılmış JWT doğrulayıcı | 🟡 |
-| 11 | Token'ların `sessionStorage`'da tutulması, CSP/güvenlik başlıklarının olmaması | 🟡 |
-| 12 | Proxy arkasında rate limiting'in yanlış çalışması (ForwardedHeaders yok) | 🟡 |
-| 13 | Eksik doğrulayıcılar (CreateOrder, UpdateCurrentUser, ChangePassword) | 🟡 |
-| 14 | Kart numarasının düz metin saklanması | 🟡 |
-| 15 | Emir bildirimlerinin tüm kullanıcılara yayınlanması | 🔵 |
-| 16 | Audit log'un ana işlemle atomik olmaması | 🔵 |
-| 17 | Çoklu instance'ta arka plan işçilerinin çift çalışması | 🔵 |
-| 18 | Kod kalitesi, test ve DevOps iyileştirmeleri | 🔵 |
+| # | Bulgu | Derece | Durum |
+|---|---|---|---|
+| 1 | `/api/wallet/{userId}` ve `/api/assets/{userId}` ile başka kullanıcıların verisine erişim (IDOR) | 🔴 | ✅ Düzeltildi |
+| 2 | SignalR `PriceHub.SendPriceUpdate` herkese açık – sahte fiyat yayını | 🔴 | ✅ Düzeltildi |
+| 3 | Koda gömülü varsayılan JWT secret'ı | 🔴 | ✅ Düzeltildi |
+| 4 | docker-compose'da Development ortamı, varsayılan şifreler, dışa açık Redis/SQL portları | 🟠 | ✅ Düzeltildi |
+| 5 | Şifre değiştirme doğrulaması yok, oturumlar iptal edilmiyor | 🟠 | ✅ Düzeltildi |
+| 6 | Giriş denemelerine karşı hesap kilitleme / brute-force koruması yok | 🟠 | ✅ Düzeltildi |
+| 7 | Refresh token yeniden kullanım tespiti yok; logout token sahipliğini kontrol etmiyor | 🟠 | ✅ Düzeltildi (cookie'ye taşıma açık) |
+| 8 | Bekleyen emirler bakiye rezerve etmiyor; başarısız emirler kaydedilmeyebiliyor | 🟠 | ✅ Düzeltildi |
+| 9 | Kullanıcı girdisi Binance URL'ine encode edilmeden ekleniyor; trade uç noktasında sembol kontrolü yok | 🟡 | ✅ Düzeltildi |
+| 10 | Kendi yazılmış JWT doğrulayıcı | 🟡 | 🟡 Sertleştirildi (JwtBearer'a geçiş açık) |
+| 11 | Token'ların `sessionStorage`'da tutulması, CSP/güvenlik başlıklarının olmaması | 🟡 | 🟡 Kısmen (başlıklar + tekil refresh; cookie açık) |
+| 12 | Proxy arkasında rate limiting'in yanlış çalışması (ForwardedHeaders yok) | 🟡 | ✅ Düzeltildi |
+| 13 | Eksik doğrulayıcılar (CreateOrder, UpdateCurrentUser, ChangePassword) | 🟡 | ✅ Düzeltildi |
+| 14 | Kart numarasının düz metin saklanması | 🟡 | ⏳ Açık |
+| 15 | Emir bildirimlerinin tüm kullanıcılara yayınlanması | 🔵 | ✅ Düzeltildi |
+| 16 | Audit log'un ana işlemle atomik olmaması | 🔵 | ⏳ Açık |
+| 17 | Çoklu instance'ta arka plan işçilerinin çift çalışması | 🔵 | 🟡 Kısmen (RowVersion koruması; dağıtık kilit açık) |
+| 18 | Kod kalitesi, test ve DevOps iyileştirmeleri | 🔵 | 🟡 Kısmen |
 
 ---
 
@@ -178,3 +180,38 @@ Redis backplane ile yatay ölçekleme hedeflenmiş ancak `PendingOrderWorker` ve
 4. Emir motorunda bakiye rezervasyonu ve hata yönetimi (#8), sembol beyaz listesi (#9).
 5. Standart JwtBearer'a geçiş (#10), frontend güvenlik başlıkları ve cookie tabanlı refresh token (#11), forwarded headers (#12).
 6. Kalan doğrulayıcılar, testler ve DevOps iyileştirmeleri.
+
+---
+
+## Düzeltme Durumu
+
+### Yapılan düzeltmeler
+
+| # | Değişiklik |
+|---|---|
+| 1 | `GET /api/wallet/{userId}` ve `GET /api/assets/{userId}` kaldırıldı; kullanıcı verisine yalnızca token'daki kimlikle (`/me`) erişiliyor. Entegrasyon testi: başka kullanıcının kaynağı 404 döner. |
+| 2 | `PriceHub` artık istemcinin çağırabileceği hiçbir metot içermiyor. Hub bağlantısı `access_token` query parametresiyle kimliklendirilir; emir bildirimleri `Clients.User(userId)` ile yalnızca emrin sahibine gider. |
+| 3 | Koddaki varsayılan secret kaldırıldı. `JwtSettings` secret yoksa veya 32 bayttan kısaysa uygulamanın başlamasını engeller. Geliştirme secret'ı yalnızca `appsettings.Development.json` içinde. |
+| 4 | `docker-compose.yml`: varsayılan şifre yok (`${VAR:?}` zorunlu), ortam varsayılanı `Production`, Redis `requirepass` ile korunuyor, Redis ve SQL Server portları host'a açılmıyor. API imajı kararlı `10.0` sürümüyle ve root olmayan kullanıcıyla çalışıyor; `.dockerignore` eklendi. |
+| 5 | Ortak şifre politikası (8–128 karakter, büyük/küçük harf, rakam) kayıt ve şifre değişikliğinde uygulanıyor; yeni şifre eskisiyle aynı olamaz. Şifre değişince tüm refresh token'lar iptal ediliyor. |
+| 6 | Hesap başına başarısız giriş sayacı (`LoginAttemptService`, Redis/in-memory): 5 hatalı denemede 15 dk kilit (yapılandırılabilir). Başarısız ve kilitli girişler audit log'a yazılıyor. `register/login/refresh` için IP başına dakikada 10 isteklik ayrı rate-limit politikası var. |
+| 7 | İptal edilmiş bir refresh token tekrar kullanılırsa kullanıcının tüm oturumları iptal ediliyor ve audit log'a `RefreshTokenReuseDetected` yazılıyor. Logout yalnızca çağıranın kendi token'ını iptal ediyor. Geçersiz refresh artık 401 dönüyor. |
+| 8 | Bekleyen BUY emirleri USDT, SELL emirleri varlık rezerve ediyor (`OrderReservations`); yeni emirler ve anlık alım/satım yalnızca rezerve edilmemiş bakiyeyi kullanabiliyor. Başarısız emirler artık her zaman kaydediliyor. Anlık işlemlere isteğe bağlı `maxSlippagePercent` koruması eklendi (frontend varsayılanı %2). |
+| 9 | Fiyat sorgusu, anlık alım/satım ve emir oluşturmada sembol beyaz listesi zorunlu; Binance URL parametreleri `Uri.EscapeDataString` ile encode ediliyor. |
+| 10 | JWT doğrulayıcı: `alg=HS256` zorunlu, `nbf` ve 30 sn saat toleransı, bozuk token'da 500 yerine 401, tür kontrollü claim okuma. Token'a `nbf` ve `jti` eklendi. |
+| 11 | Frontend `nginx.conf`: CSP, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy, SPA fallback, root olmayan nginx imajı. Token yenileme tek istekte birleştiriliyor (paralel 401'lerde oturum düşmüyor). API yanıtlarına da güvenlik başlıkları ekleniyor (`SecurityHeadersMiddleware`), production'da HSTS açık. |
+| 12 | `UseForwardedHeaders` (`ReverseProxy:KnownProxies/KnownNetworks` ile). Global rate limit kimliği doğrulanmış isteklerde kullanıcı, diğerlerinde IP bazlı. |
+| 13 | `CreateOrderCommand`, `UpdateCurrentUserCommand`, `ChangePasswordCommand`, `GetLivePriceQuery` doğrulayıcıları eklendi; miktar/fiyat üst sınırları ve alan uzunlukları DB sınırlarıyla uyumlu. |
+| 15 | Emir bildirimleri yalnızca ilgili kullanıcıya gidiyor ve emir bazında (gerçekleşti / başarısız) bilgi veriyor. |
+| 18 | Boş test projeleri kaldırıldı; 14 yeni entegrasyon testi ve 8 yeni unit test eklendi (toplam 79 test). Komisyon oranı tek sabitte (`TradingConstants`). Redis erişilemezken 30 sn devre kesici (tekrarlayan zaman aşımları önlendi). `/health` uç noktası. NuGet paketleri 10.0.15'e, Swashbuckle 10.3.1'e yükseltildi; npm bağımlılık açıkları giderildi (`npm audit`: 0). CI'a NuGet açık taraması ve `npm audit`, Dependabot yapılandırması ve CD'ye frontend imajı eklendi. |
+
+### Hâlâ açık olan / sonraki adımlar
+
+- **Refresh token'ın HttpOnly cookie'ye taşınması** (#7, #11): Şu an `sessionStorage`'da; XSS'e karşı CSP ile risk azaltıldı ama tamamen kapanmadı.
+- **`Microsoft.AspNetCore.Authentication.JwtBearer`'a geçiş** (#10): Mevcut doğrulayıcı sertleştirildi, standart kütüphane tercih edilmeli.
+- **Kart numarasının şifrelenmesi / yalnızca son 4 hanenin saklanması** (#14): Şema değişikliği ve migration gerektiriyor.
+- **Audit log'un ana işlemle atomik yazılması** (#16): Outbox veya aynı Unit of Work.
+- **Çoklu instance'ta worker'lar** (#17): RowVersion çift işlemeyi engeller ama dağıtık kilit (Redis lock) önerilir; snapshot'lar hâlâ çoğalabilir.
+- **Hata mesajları:** `ExceptionHandlingMiddleware` tüm `InvalidOperationException` mesajlarını istemciye iletiyor; framework kaynaklı iç mesajlar sızabilir. Uygulamaya özel bir `BusinessRuleException` tipine geçilmeli.
+- **Hesap kilitleme DoS'u:** Kullanıcı adı bazlı kilit, saldırganın başkasının hesabını geçici olarak kilitlemesine izin verir; CAPTCHA veya IP+hesap kombinasyonu değerlendirilmeli.
+- **Diğer:** Swagger'da Bearer şeması, API sürümleme, listeleme uç noktalarında sayfalama, OpenTelemetry/Serilog, `App.tsx`'in bileşenlere bölünmesi, frontend testleri, e-posta doğrulama ve şifre sıfırlama.
