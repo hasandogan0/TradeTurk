@@ -29,6 +29,12 @@ Kullanıcı kimliği hiçbir zaman istek gövdesinden alınmaz; `/me` uçları J
 - Strategy (fiyat sağlayıcı), Proxy (Binance)
 - Pipeline Behavior (doğrulama)
 
+## Ortak yapılar
+- `DomainException`: iş kuralı hataları; middleware yalnızca bunların mesajını istemciye gönderir → [[Doğrulama, hata ve hız sınırı]].
+- `TradingConstants`: komisyon oranı gibi paylaşılan sabitler.
+- `Paging`: liste sorgularında sayfalama (varsayılan 50, en çok 100).
+- `IDistributedLockService`: arka plan işçileri için dağıtık kilit → [[Bekleyen emir işçisi]].
+
 ## Özellik klasörleri
 `Assets`, `Auth`, `Markets`, `Orders`, `Portfolio`, `Prices`, `Transactions`, `Users`, `Wallets`.
 

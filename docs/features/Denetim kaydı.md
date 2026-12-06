@@ -9,14 +9,15 @@ guncelleme: 2026-12-06
 Önemli kullanıcı eylemlerinin kim, ne zaman, hangi IP ve tarayıcıyla yaptığının `AuditLogs` tablosuna yazılması.
 
 ## Ayrıntılar
-- `IAuditService.LogAsync(userId, action)` — IP ve `User-Agent` bilgisi `HttpContext`'ten alınır (yoksa `unknown`).
-- Kaydedilen eylemler: `Register`, `Login`, `Logout`, `Buy <SEMBOL>`, `Sell <SEMBOL>`, `OrderCreate <SEMBOL> <YÖN> <TİP>`, `OrderCancel <SEMBOL>`, `PasswordChange`.
+- IP ve `User-Agent` `HttpContext`'ten alınır (yoksa `unknown`).
+- **İki yazma yolu**:
+  - `StageAsync(userId, action)`: kaydı mevcut Unit of Work'e ekler; veri değişikliğiyle **aynı `SaveChanges`** içinde yazılır, ya ikisi birden olur ya hiçbiri. Alım, satım, emir, parola değişimi, giriş başarısı gibi veri değiştiren eylemler bunu kullanır.
+  - `LogAsync(userId, action)`: hemen kendi `SaveChanges`'ini yapar. Veri değişikliği olmayan olaylar için (başarısız giriş, kilit).
+- Kaydedilen eylemler: `Register`, `Login`, `LoginFailed`, `LoginLockedOut`, `Logout`, `RefreshTokenReuseDetected`, `Buy <SEMBOL>`, `Sell <SEMBOL>`, `OrderCreate <SEMBOL> <YÖN> <TİP>`, `OrderCancel <SEMBOL>`, `PasswordChange`; ayrıca işçinin gerçekleştirdiği ya da başarısız saydığı emirler.
 - `AuditLog` yapıcısı boş eylemi reddeder, alanları kırpar. `UserId` boş olabilir.
-- Her çağrı kendi `SaveChanges` işlemini yapar; yani ana işlem kaydedildikten **sonra** ayrıca yazılır.
 
 ## Dikkat
-- Denetim kaydı ayrı işlemde yazıldığı için ana işlem başarılı olup log yazılamazsa kayıt eksik kalabilir.
-- Profil güncelleme ve token yenileme denetlenmiyor.
+- Profil güncelleme denetlenmiyor.
 - Kayıtları okumak için uç ya da ekran yok; yalnızca testlerde doğrulanıyor.
 
 ## Kaynak
@@ -24,6 +25,6 @@ guncelleme: 2026-12-06
 
 ## İlgili
 - [[Kimlik doğrulama]]
-- [[Test altyapısı]] (`AuditLogTests`)
+- [[Test altyapısı]]
 
 ← [[TradeTurk Özellikler]]

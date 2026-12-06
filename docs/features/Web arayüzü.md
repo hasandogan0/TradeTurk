@@ -24,12 +24,16 @@ React Query (veri çekme/önbellek), axios, `@microsoft/signalr`, zod (form doğ
 - **TradingView** grafiği iframe ile gömülür.
 - **Canlı veri**: SignalR + 30 sn'lik REST yedeği → [[Canlı fiyat akışı]]. Açık emirler 15 sn, geçmiş emirler 30 sn aralıkla yenilenir.
 - **Toast** bildirimleri (başarı/hata), mobil için alt gezinme ve açılır menü.
-- **Oturum**: `sessionStorage`, 401'de otomatik refresh, başarısızsa çıkış.
+- **Oturum**: access token yalnızca **bellekte**; refresh token HttpOnly cookie'de (JS erişemez). Sayfa yenilenince cookie ile oturum geri yüklenir; 401'de tek bir birleşik refresh isteği yapılır, başarısızsa çıkış → [[Kimlik doğrulama]].
+- **Anlık işlem koruması**: istek `maxSlippagePercent` (varsayılan %2) ile gönderilir.
+- **Bildirim toast'ı**: emir gerçekleşince/başarısız olunca SignalR mesajı toast olarak gösterilir ve ilgili sorgular yenilenir.
+- **Testler**: `api.test.ts` ile Vitest birim testleri.
 - İşlem sonrası ilgili sorgular (`wallet`, `transactions`, `portfolio-summary`, `orders-*`, `portfolio-history`) geçersiz kılınıp yenilenir.
 
 ## Dikkat
 - Tek dosyada ~1000 satır; sayfa/bileşenlere ayrılması bakımı kolaylaştırır.
-- Başlıktaki zil paneli şimdilik hep boş → [[Bildirimler]].
+- Başlıktaki zil paneli hâlâ statik ve hep boş → [[Bildirimler]].
+- Uçtan uca (Playwright) test yok.
 
 ## Kaynak
 `frontend/src/App.tsx`, `api.ts`, `types.ts`, `config.ts` (`VITE_API_BASE_URL`)

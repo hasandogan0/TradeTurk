@@ -6,27 +6,24 @@ guncelleme: 2026-12-06
 ---
 # Bildirimler
 
-Bekleyen emir gerçekleşince kullanıcıya haber verme. Backend tarafı hazır, arayüz tarafı henüz bağlı değil.
+Bekleyen emir gerçekleşince ya da başarısız olunca emrin sahibine haber verme.
 
-## Backend (hazır)
-- `PendingOrderWorker`, en az bir emir gerçekleştiğinde `ReceiveNotification` olayını yayınlar:
-  `{ type: "order", message: "N bekleyen emir gerceklesti.", createdAt }`.
-- Olay `Clients.All` ile **tüm bağlı istemcilere** gider → [[Bekleyen emir işçisi]].
+## Çalışan kısım
+- `PendingOrderWorker` her gerçekleşen/başarısız emir için yalnızca **emrin sahibine** `ReceiveNotification` olayı gönderir (`Clients.User(userId)`):
+  `{ type: "order", orderId, status, message, createdAt }`.
+- Mesajlar emir bazlıdır: "BTCUSDT BUY emriniz gerceklesti." ya da "... yetersiz bakiye nedeniyle gerceklestirilemedi."
+- Kullanıcı eşlemesi için hub bağlantısı JWT ile kimliklendirilir → [[Canlı fiyat akışı]].
+- Frontend olaya abone: gelen mesajı **toast** olarak gösterir (`FILLED` yeşil, diğerleri kırmızı) ve cüzdan, işlemler, açık/geçmiş emirler ve portföy sorgularını yeniler.
 
-## Frontend (eksik)
-- Başlıktaki zil butonu bir panel açar ama panel her zaman "Henüz yeni bildirim yok." gösterir.
-- `ReceiveNotification` olayına abone olan bir kod yok.
-
-## Yapılacaklar
-- Bildirimi kullanıcıya özel yapmak: hub'a kimlik doğrulama ekleyip `Clients.User(userId)` ile göndermek. Şu haliyle herkes başkasının "emir gerçekleşti" bilgisini görürdü.
-- Bildirimleri veritabanında saklayan kalıcı bildirim merkezi (README yol haritasında var).
-- Mesajda sembol, yön ve fiyat bilgisi.
+## Eksik kısım
+- Başlıktaki zil paneli hâlâ statik: her zaman "Henüz yeni bildirim yok." gösterir. Bildirimler listede **biriktirilmiyor**; kaçırılan toast tekrar görülemez.
+- Bildirimler veritabanında saklanmıyor (README yol haritasındaki "kalıcı bildirim merkezi").
 
 ## Kaynak
 `BackgroundJobs/PendingOrderWorker.cs`, `frontend/src/App.tsx`
 
 ## İlgili
-- [[Canlı fiyat akışı]]
+- [[Bekleyen emir işçisi]]
 - [[Web arayüzü]]
 
 ← [[TradeTurk Özellikler]]

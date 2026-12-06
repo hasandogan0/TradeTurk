@@ -9,22 +9,22 @@ TradeTurk; .NET 10, Clean Architecture/CQRS, SignalR, PostgreSQL, Redis ve React
 Durumlar: `tamamlandı` · `kısmen` (çalışıyor ama eksik/yaklaşık) · `devam ediyor` · `hazır, kullanılmıyor`.
 
 ## Hesap ve güvenlik
-- [[Kimlik doğrulama]] — Kayıt, giriş, 15 dk JWT, 14 gün refresh token (rotation), çıkışta iptal.
-- [[Profil ve ayarlar]] — Profil, tercih edilen para birimi/tema, parola değişimi.
-- [[Denetim kaydı]] — Önemli eylemlerin IP ve tarayıcı bilgisiyle kaydı.
-- [[Doğrulama, hata ve hız sınırı]] — FluentValidation, tek biçimli hata yanıtı, IP başına 120 istek/dk.
+- [[Kimlik doğrulama]] — Kayıt, giriş, 15 dk JWT, cookie'li refresh token (rotation, yeniden kullanım tespiti), hesap kilidi.
+- [[Profil ve ayarlar]] — Profil, tercih edilen para birimi/tema, parola değişimi (oturumları kapatır).
+- [[Denetim kaydı]] — Önemli eylemlerin IP ve tarayıcı bilgisiyle, işlemle aynı transaction'da kaydı.
+- [[Doğrulama, hata ve hız sınırı]] — FluentValidation, güvenli hata yanıtı, kullanıcı/IP bazlı hız sınırı, güvenlik başlıkları.
 
 ## Cüzdan ve portföy
-- [[Demo cüzdan ve sanal kart]] — Kayıtta 50.000 USDT ve maskeli sanal kart.
+- [[Demo cüzdan ve sanal kart]] — Kayıtta 50.000 USDT ve sanal kart (yalnızca son 4 hane saklanır).
 - [[Varlıklar ve ortalama maliyet]] — Sahip olunan kripto ve ağırlıklı ortalama maliyet.
 - [[Portföy özeti]] — Toplam değer, dağılım, gerçekleşmemiş PnL. *(günlük/haftalık PnL yaklaşık)*
 - [[Portföy geçmişi ve anlık görüntü]] — 5 dk'lık snapshot ve 1D–1Y equity curve.
 - [[İşlem geçmişi]] — Gerçekleşen alım/satım kayıtları.
 
 ## Alım-satım
-- [[Hızlı alım-satım]] — Anlık fiyattan al/sat; kayma %0,05–0,20, komisyon %0,1.
-- [[Gelişmiş emirler]] — Market, limit, stop-loss, take-profit; açık emir, geçmiş, iptal.
-- [[Bekleyen emir işçisi]] — 30 sn'de bir koşulu gelen emirleri gerçekleştirir.
+- [[Hızlı alım-satım]] — Anlık fiyattan al/sat; kayma %0,05–0,20, komisyon %0,1, isteğe bağlı kayma koruması.
+- [[Gelişmiş emirler]] — Market, limit, stop-loss, take-profit; bakiye rezervasyonu, iptal, geçmiş.
+- [[Bekleyen emir işçisi]] — 30 sn'de bir, dağıtık kilitle tek instance'ta emirleri gerçekleştirir.
 - [[İşlem stratejileri (Floor-Ceiling)]] — Domain'de strateji sınıfları. *(kullanılmıyor)*
 
 ## Piyasa verisi
@@ -36,7 +36,7 @@ Durumlar: `tamamlandı` · `kısmen` (çalışıyor ama eksik/yaklaşık) · `de
 ## Arayüz
 - [[Web arayüzü]] — Dashboard, cüzdan, geçmiş, ayarlar, TradingView, mobil uyumlu.
 - [[AI Insights]] — Risk skoru ve yorum kartı. *(sezgisel hesap, gerçek yapay zekâ değil)*
-- [[Bildirimler]] — Backend olayı hazır, arayüz paneli boş. *(kısmen)*
+- [[Bildirimler]] — Emir sahibine özel bildirim + toast çalışıyor; zil paneli boş. *(kısmen)*
 
 ## Altyapı ve kalite
 - [[Mimari ve CQRS]] — Katmanlar, desenler, akış.
@@ -44,13 +44,16 @@ Durumlar: `tamamlandı` · `kısmen` (çalışıyor ama eksik/yaklaşık) · `de
 - [[Docker, CI-CD ve Render]] — Konteyner, GitHub Actions, Render Blueprint.
 - [[Test altyapısı]] — Birim ve entegrasyon testleri, deterministik sahte fiyatlar.
 
+## Güvenlik durumu
+`main`'deki Aralık 2026 güvenlik turuyla kapatılanlar (ayrıntı ilgili notlarda): IDOR uçları kaldırıldı ([[Demo cüzdan ve sanal kart]]), hub yalnızca sunucudan istemciye ([[Canlı fiyat akışı]]), JWT kütüphaneye ve zorunlu secret'a geçti, refresh token HttpOnly cookie + yeniden kullanım tespiti + hesap kilidi ([[Kimlik doğrulama]]), bekleyen emirler bakiye rezerve eder ([[Gelişmiş emirler]]), kart numarası saklanmaz, denetim kaydı atomik ([[Denetim kaydı]]), işçiler dağıtık kilitli ([[Bekleyen emir işçisi]]).
+
 ## Bilinen eksikler (özet)
-1. `GET /api/wallet/{userId}` ve `/api/assets/{userId}` sahiplik doğrulamıyor → [[Demo cüzdan ve sanal kart]]
-2. Günlük/haftalık PnL sabit katsayıyla uydurulmuş → [[Portföy özeti]]
-3. Bildirimler arayüze bağlı değil ve herkese yayınlanıyor → [[Bildirimler]]
-4. `appsettings.json`, `docker-compose.yml` ve kullanım kılavuzu hâlâ SQL Server → [[PostgreSQL ve eşzamanlılık]]
-5. Parola değişince refresh token'lar iptal edilmiyor → [[Profil ve ayarlar]]
-6. Kullanılmayan Floor/Ceiling stratejileri → [[İşlem stratejileri (Floor-Ceiling)]]
+1. Günlük/haftalık PnL sabit katsayıyla uydurulmuş → [[Portföy özeti]]
+2. Bildirim paneli (zil) statik; bildirimler yalnızca toast olarak görünür, saklanmaz → [[Bildirimler]]
+3. `appsettings.json`, `docker-compose.yml` ve kullanım kılavuzu hâlâ SQL Server; `StoreOnlyCardLast4` migration'ı gerçek PostgreSQL'de denenmedi → [[PostgreSQL ve eşzamanlılık]]
+4. Kullanılmayan Floor/Ceiling stratejileri → [[İşlem stratejileri (Floor-Ceiling)]]
+5. E-posta doğrulama, parola sıfırlama, CAPTCHA/2FA yok → [[Kimlik doğrulama]]
+6. Tema ve para birimi tercihi kaydediliyor ama uygulanmıyor → [[Profil ve ayarlar]]
 
 ## Yol haritası (README)
 E-posta doğrulama ve parola sıfırlama · cihaz/oturum yönetimi · kalıcı bildirim merkezi · grafik katmanları ve kayıtlı düzenler · simülasyonun ötesinde gerçek işlem sağlayıcı soyutlaması.

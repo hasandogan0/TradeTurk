@@ -10,6 +10,7 @@ Portföy değerinin zaman içindeki seyri (equity curve). `PortfolioSnapshotWork
 
 ## Anlık görüntü
 - İşçi uygulama açılışında ve sonrasında **5 dakikada bir** çalışır.
+- **Dağıtık kilit** (`portfolio-snapshots`) aralık boyunca tutulur; kaç API örneği olursa olsun aralık başına yalnızca **bir** tur snapshot alınır.
 - `CreatePortfolioSnapshotsCommand` tüm kullanıcıları gezer; cüzdanı olmayanı atlar.
 - Her kullanıcı için `PortfolioSnapshot`: `TotalValue`, `AvailableUSDT`, `AssetValue`, `TotalPnL`.
 

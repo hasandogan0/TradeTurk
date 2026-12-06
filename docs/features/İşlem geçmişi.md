@@ -6,7 +6,9 @@ guncelleme: 2026-12-06
 ---
 # İşlem geçmişi
 
-Kullanıcının gerçekleşmiş alım/satım hareketlerinin listesi. Uç: `GET /api/transactions/me`.
+Kullanıcının gerçekleşmiş alım/satım hareketlerinin listesi. Uç: `GET /api/transactions/me?page=1&pageSize=50`.
+
+Liste **veritabanı tarafında sayfalanır**: varsayılan sayfa boyutu 50, en çok 100 (`Paging`). Emir geçmişi (`/api/orders/history`) de aynı sayfalamayı kullanır.
 
 ## Ayrıntılar
 - `Transaction` alanları: tür (`Deposit`, `Withdrawal`, `Buy`, `Sell`), durum (`Pending`, `Completed`, `Failed`), sembol, miktar, fiyat, **komisyon**, **kayma**.

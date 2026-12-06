@@ -6,21 +6,21 @@ guncelleme: 2026-12-06
 ---
 # Gelişmiş emirler
 
-Market, limit, stop-loss ve take-profit emir tipleri; bekleyen emir defteri, iptal ve geçmiş.
+Market, limit, stop-loss ve take-profit emir tipleri; bekleyen emir defteri, bakiye rezervasyonu, iptal ve geçmiş.
 
 ## Uçlar
 | Uç | Açıklama |
 |---|---|
 | `POST /api/orders` | Emir oluştur |
 | `GET /api/orders/open` | Bekleyen emirler |
-| `GET /api/orders/history` | Geçmiş emirler |
+| `GET /api/orders/history` | Geçmiş emirler (sayfalı) |
 | `GET /api/orders/{id}` | Tek emir |
 | `DELETE /api/orders/{id}` | Bekleyen emri iptal et |
 
 Gövde: `symbol`, `side` (`BUY`/`SELL`), `type` (`MARKET`/`LIMIT`/`STOP_LOSS`/`TAKE_PROFIT`), `quantity`, `price`, `triggerPrice`.
 
 ## Emir durumları
-`Pending` → `Filled` · `Cancelled` · `Failed` (`PartiallyFilled` enum'da var ama henüz kullanılmıyor).
+`Pending` → `Filled` · `Cancelled` · `Failed` (`PartiallyFilled` enum'da var ama kullanılmıyor).
 
 ## Tetiklenme kuralları (`OrderExecutionService.ShouldExecute`)
 | Tip | Alım | Satım |
@@ -30,24 +30,30 @@ Gövde: `symbol`, `side` (`BUY`/`SELL`), `type` (`MARKET`/`LIMIT`/`STOP_LOSS`/`T
 | Stop-loss | fiyat ≥ tetik | fiyat ≤ tetik |
 | Take-profit | fiyat ≤ tetik | fiyat ≥ tetik |
 
-## Ayrıntılar
-- Market emir oluşturulurken anında gerçekleşir; diğerleri `Pending` olarak deftere girer ve fiyat uygunsa yine anında dolabilir.
-- **Ön kontrol**: alımda `miktar × fiyat × 1,001` kadar USDT, satımda yeterli varlık aranır. Bakiye **rezerve edilmez**; kontrol hem oluşturmada hem tetiklenmede tekrarlanır, tetiklenmede yetersizse emir `Failed` olur.
-- Komisyon %0,1 (hızlı alım-satımla aynı). Gerçekleşme `Transaction` kaydı üretir.
-- `Order.Cancel()` yalnızca `Pending` emirde çalışır; dolmuş emri iptal etme `Sadece bekleyen emirler iptal edilebilir.` hatası verir.
-- Her sorgu oturumdaki kullanıcıyla sınırlıdır; başkasının emri `bulunamadi` döner (`User_ShouldNotSeeAnotherUsersOrder` testi).
-- Denetim kayıtları: `OrderCreate BTCUSDT BUY LIMIT`, `OrderCancel BTCUSDT`.
+## Doğrulama (`CreateOrderCommandValidator`)
+- Sembol desteklenen listede olmalı; yön `BUY`/`SELL`, tip dört değerden biri.
+- Miktar > 0 ve en çok 1 milyar; fiyat/tetik fiyatı > 0 ve en çok 10 milyon.
+- **Limit** emirde fiyat, **stop-loss / take-profit** emirde tetik fiyatı zorunlu.
 
-## Dikkat
-- Emir komutları için ayrı FluentValidation sınıfı yok; kurallar `Order` entity'sinin yapıcısında ve handler'da.
+## Bakiye rezervasyonu (`OrderReservations`)
+- Bekleyen **alım** emirleri `miktar × (limit veya tetik fiyatı) × 1,001` kadar USDT'yi, bekleyen **satım** emirleri ilgili miktarı rezerve eder.
+- Yeni emirler ve anlık alım/satım yalnızca **rezerve edilmemiş** kısmı kullanabilir; böylece bakiyenin üstünde emir açılamaz.
+- Tetiklenmede bakiye/varlık yetersizse emir `Failed` olur ve bu durum her zaman kaydedilir.
+
+## Ayrıntılar
+- Market emir anında gerçekleşir; diğerleri `Pending` olarak deftere girer, fiyat uygunsa yine anında dolabilir.
+- Komisyon %0,1 (`TradingConstants`). Gerçekleşme `Transaction` kaydı üretir.
+- `Order.Cancel()` yalnızca `Pending` emirde çalışır.
+- Her sorgu oturumdaki kullanıcıyla sınırlıdır; başkasının emri `bulunamadi` döner.
+- Denetim: `OrderCreate BTCUSDT BUY LIMIT`, `OrderCancel BTCUSDT`; kayıt, emirle aynı işlemde yazılır.
 
 ## Kaynak
-`Domain/Entities/Order.cs`, `Features/Orders/*`, `Controllers/OrdersController.cs`
+`Domain/Entities/Order.cs`, `Features/Orders/*` (`OrderReservations.cs`, `Validators/*`), `Controllers/OrdersController.cs`
 
 ## İlgili
 - [[Bekleyen emir işçisi]]
 - [[Hızlı alım-satım]]
 - [[İşlem stratejileri (Floor-Ceiling)]]
-- [[Web arayüzü]] (işlem emri paneli ve emir tabloları)
+- [[Web arayüzü]]
 
 ← [[TradeTurk Özellikler]]

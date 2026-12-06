@@ -12,7 +12,9 @@ Fiyat ve ticker verileri için dağıtık önbellek. Redis erişilemezse uygulam
 - `ICacheService` arayüzü: `GetAsync`, `SetAsync` (süreli), `RemoveAsync`.
 - `RedisCacheService` → `IDistributedCache` (StackExchange.Redis), anahtar öneki `tradeturk:`, değerler JSON.
 - **Yedek**: Redis hata verirse uyarı loglanır ve `InMemoryCacheService` kullanılır (aynı anahtar).
-- Docker Compose Redis 7 içerir; Render'da Redis uyumlu "Key Value" servisi kullanılır → [[Docker, CI-CD ve Render]].
+- **Devre kesici**: Redis erişilemezse 30 sn boyunca Redis'e hiç gidilmez (doğrudan yedeğe düşülür); tekrarlayan zaman aşımları isteği yavaşlatmaz.
+- Önbellek ayrıca giriş denemesi sayaçları ([[Kimlik doğrulama]]) ve dağıtık kilit için de kullanılır.
+- Docker Compose Redis 7 içerir (şifreli); Render'da Redis uyumlu "Key Value" servisi kullanılır → [[Docker, CI-CD ve Render]].
 - Aynı Redis, [[Canlı fiyat akışı]] için SignalR backplane olarak da kullanılır.
 
 ## Dikkat

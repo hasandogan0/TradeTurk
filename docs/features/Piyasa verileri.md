@@ -19,6 +19,7 @@ Desteklenen kripto çiftlerinin listesi, 24 saatlik ticker bilgisi ve tekil canl
 ## Ayrıntılar
 - Ticker'lar `IMarketDataService` üzerinden gelir; gerçek uygulaması [[Binance proxy ve fiyat sağlayıcı]] içindeki proxy'dir.
 - Sonuç her zaman desteklenen sembol sırasındadır; Binance'te bulunamayan sembol için demo ticker üretilir.
+- Sembol beyaz listesi **her yerde** zorunlu: fiyat sorgusu (`GetLivePriceQueryValidator`), anlık alım/satım ve emir oluşturma; desteklenmeyen sembol Binance'e hiç gitmez. Binance URL'sine giden sembol encode edilir.
 - Emir oluştururken desteklenmeyen sembol `Desteklenmeyen market sembolu.` ile reddedilir → [[Gelişmiş emirler]].
 
 ## Kaynak
