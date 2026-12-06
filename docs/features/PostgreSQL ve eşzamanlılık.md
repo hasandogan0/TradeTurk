@@ -20,11 +20,13 @@ Veritabanı SQL Server'dan **PostgreSQL**'e taşındı; iyimser eşzamanlılık 
 - Çoklu instance'ta işçilerin çift çalışmasına karşı asıl koruma dağıtık kilittir; `xmin` ikinci güvenlik katmanıdır → [[Bekleyen emir işçisi]].
 - Render'da yönetilen PostgreSQL kullanılır → [[Docker, CI-CD ve Render]].
 
-## Tutarsızlıklar (temizlenmeli)
-- `appsettings.json` içindeki `DefaultConnection` hâlâ SQL Server LocalDB biçiminde.
-- `docker-compose.yml` hâlâ `sqlserver` servisi ve SQL Server bağlantı dizesi içeriyor.
-- `docs/kullanim-kilavuzu.md` ve `docs/yapilan-gelistirmeler.md` SQL Server'ı anlatıyor.
-- `StoreOnlyCardLast4` migration'ı gerçek bir PostgreSQL'de henüz denenmedi (testler SQLite'ta koşuyor).
+## Yapılandırma
+- `appsettings.json`: `Host=localhost;Port=5432;Database=tradeturk;Username=postgres` (şifresiz); yerel şifre `appsettings.Development.json`'da.
+- `docker-compose.yml`: `postgres:16-alpine` servisi (sağlık kontrollü, host'a açık değil); şifre `POSTGRES_PASSWORD` ile zorunlu.
+
+## Açık noktalar
+- `docs/yapilan-gelistirmeler.md` tarihli bir rapor olarak hâlâ SQL Server'dan söz ediyor.
+- Migration zinciri (özellikle `StoreOnlyCardLast4`) gerçek bir PostgreSQL'de henüz denenmedi; testler SQLite'ta koşuyor.
 
 ## Kaynak
 `Data/ApplicationDbContext.cs`, `Data/Configurations/*`, `Migrations/*`, `Domain/Common/BaseEntity.cs`

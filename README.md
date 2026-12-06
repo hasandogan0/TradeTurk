@@ -82,8 +82,8 @@ cp frontend/.env.example frontend/.env
 docker compose up --build
 ```
 
-Every value in `.env` is required (SQL Server password, JWT secret, Redis password); compose refuses
-to start with a missing value. Redis and SQL Server are only reachable inside the compose network.
+Every value in `.env` is required (PostgreSQL password, JWT secret, Redis password); compose refuses
+to start with a missing value. Redis and PostgreSQL are only reachable inside the compose network.
 
 The Docker stack includes Redis for distributed Binance price and ticker caching. If Redis is unavailable, the API falls back to in-memory caching.
 

@@ -50,7 +50,7 @@ Durumlar: `tamamlandı` · `kısmen` (çalışıyor ama eksik/yaklaşık) · `de
 ## Bilinen eksikler (özet)
 1. Günlük/haftalık PnL sabit katsayıyla uydurulmuş → [[Portföy özeti]]
 2. Bildirim paneli (zil) statik; bildirimler yalnızca toast olarak görünür, saklanmaz → [[Bildirimler]]
-3. `appsettings.json`, `docker-compose.yml` ve kullanım kılavuzu hâlâ SQL Server; `StoreOnlyCardLast4` migration'ı gerçek PostgreSQL'de denenmedi → [[PostgreSQL ve eşzamanlılık]]
+3. Migration zinciri (özellikle `StoreOnlyCardLast4`) gerçek PostgreSQL'de denenmedi → [[PostgreSQL ve eşzamanlılık]]
 4. Kullanılmayan Floor/Ceiling stratejileri → [[İşlem stratejileri (Floor-Ceiling)]]
 5. E-posta doğrulama, parola sıfırlama, CAPTCHA/2FA yok → [[Kimlik doğrulama]]
 6. Tema ve para birimi tercihi kaydediliyor ama uygulanmıyor → [[Profil ve ayarlar]]
