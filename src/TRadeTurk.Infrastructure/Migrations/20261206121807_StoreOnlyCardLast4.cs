@@ -14,13 +14,13 @@ namespace TRadeTurk.Infrastructure.Migrations
             migrationBuilder.AddColumn<string>(
                 name: "CardLast4",
                 table: "Cards",
-                type: "nchar(4)",
+                type: "character(4)",
                 fixedLength: true,
                 maxLength: 4,
                 nullable: false,
                 defaultValue: "");
 
-            migrationBuilder.Sql("UPDATE [Cards] SET [CardLast4] = RIGHT([CardNumber], 4);");
+            migrationBuilder.Sql("UPDATE \"Cards\" SET \"CardLast4\" = RIGHT(\"CardNumber\", 4);");
 
             migrationBuilder.DropColumn(
                 name: "CardNumber",
@@ -38,7 +38,7 @@ namespace TRadeTurk.Infrastructure.Migrations
             migrationBuilder.AddColumn<string>(
                 name: "CardNumber",
                 table: "Cards",
-                type: "nvarchar(16)",
+                type: "character varying(16)",
                 maxLength: 16,
                 nullable: false,
                 defaultValue: "");
