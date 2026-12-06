@@ -1,4 +1,5 @@
 using TRadeTurk.Domain.Common;
+using TRadeTurk.Domain.Exceptions;
 
 namespace TRadeTurk.Domain.Entities;
 
@@ -35,7 +36,7 @@ public class Wallet : BaseEntity
     public void DeductFiat(decimal amount)
     {
         if(amount <= 0) throw new ArgumentException("Deduct amount must be positive.");
-        if(FiatBalance < amount) throw new InvalidOperationException("Yetersiz bakiye.");
+        if(FiatBalance < amount) throw new DomainException("Yetersiz bakiye.");
         FiatBalance -= amount;
     }
 }

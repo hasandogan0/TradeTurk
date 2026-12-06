@@ -20,15 +20,6 @@ public class WalletController : ControllerBase
         _currentUserContext = currentUserContext;
     }
 
-    [HttpGet("{userId:guid}")]
-    public async Task<IActionResult> GetWallet(Guid userId)
-    {
-        _currentUserContext.SetUserId(userId);
-        var wallet = await _mediator.Send(new GetWalletQuery { UserId = userId });
-
-        return wallet == null ? NotFound(new { message = "Cuzdan bulunamadi." }) : Ok(wallet);
-    }
-
     [HttpGet("me")]
     public async Task<IActionResult> GetMyWallet()
     {

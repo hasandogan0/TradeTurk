@@ -3,24 +3,33 @@ import { z } from 'zod';
 import { API_BASE_URL } from './config';
 import type { AuthResultDto, MarketTickerDto, OrderDto, OrderResultDto, PortfolioHistoryPointDto, PortfolioSummaryDto, TradeMode, TradeResultDto, TransactionDto, UserDto, WalletDto } from './types';
 
-const TOKEN_KEY = 'tradeturk_token';
-const REFRESH_TOKEN_KEY = 'tradeturk_refresh_token';
+/** Instant trades are rejected by the API when the executed price moves more than this from the quoted price. */
+export const DEFAULT_MAX_SLIPPAGE_PERCENT = 2;
+
+/** Header required by the API on cookie-authenticated endpoints (refresh/logout) as CSRF protection. */
+const CSRF_HEADER = { 'X-TradeTurk-Csrf': '1' };
+
+// The access token lives only in memory, so an XSS payload cannot read it from storage.
+// The refresh token is an HttpOnly cookie set by the API and is never visible to JavaScript.
+let accessToken: string | null = null;
+const listeners = new Set<(token: string | null) => void>();
 
 export const tokenStore = {
-  get: () => sessionStorage.getItem(TOKEN_KEY),
-  refresh: () => sessionStorage.getItem(REFRESH_TOKEN_KEY),
-  set: (token: string, refreshToken?: string) => {
-    sessionStorage.setItem(TOKEN_KEY, token);
-    if (refreshToken) sessionStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
+  get: () => accessToken,
+  set: (token: string | null) => {
+    accessToken = token;
+    listeners.forEach((listener) => listener(token));
   },
-  clear: () => {
-    sessionStorage.removeItem(TOKEN_KEY);
-    sessionStorage.removeItem(REFRESH_TOKEN_KEY);
+  clear: () => tokenStore.set(null),
+  subscribe: (listener: (token: string | null) => void) => {
+    listeners.add(listener);
+    return () => { listeners.delete(listener); };
   }
 };
 
 export const api = axios.create({
   baseURL: API_BASE_URL,
+  withCredentials: true,
   headers: { 'Content-Type': 'application/json' }
 });
 
@@ -30,16 +39,36 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+// Only one refresh request may be in flight: refresh tokens are rotated on every use,
+// so parallel 401 responses must share the same refresh call.
+let refreshInFlight: Promise<string> | null = null;
+
+function refreshAccessToken(): Promise<string> {
+  if (!refreshInFlight) {
+    refreshInFlight = axios
+      .post<AuthResultDto>(`${API_BASE_URL}/api/auth/refresh`, null, { withCredentials: true, headers: CSRF_HEADER })
+      .then((refreshed) => {
+        tokenStore.set(refreshed.data.token);
+        return refreshed.data.token;
+      })
+      .finally(() => {
+        refreshInFlight = null;
+      });
+  }
+
+  return refreshInFlight;
+}
+
 api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const original = error.config;
-    if (error.response?.status === 401 && !original?._retry && tokenStore.refresh()) {
+    const isAuthEndpoint = typeof original?.url === 'string' && original.url.startsWith('/api/auth/');
+    if (error.response?.status === 401 && original && !original._retry && !isAuthEndpoint) {
       original._retry = true;
       try {
-        const refreshed = await axios.post<AuthResultDto>(`${API_BASE_URL}/api/auth/refresh`, { refreshToken: tokenStore.refresh() });
-        tokenStore.set(refreshed.data.token, refreshed.data.refreshToken);
-        original.headers.Authorization = `Bearer ${refreshed.data.token}`;
+        const token = await refreshAccessToken();
+        original.headers.Authorization = `Bearer ${token}`;
         return api(original);
       } catch {
         tokenStore.clear();
@@ -50,16 +79,28 @@ api.interceptors.response.use(
       return Promise.reject(new Error('API sunucusuna ulasilamiyor. Lutfen backend servisinin calistigindan emin olun.'));
     }
 
-    const message = error.response?.data?.message ?? error.response?.data?.Message ?? error.message ?? 'Islem basarisiz oldu.';
+    const data = error.response?.data;
+    const validationMessage = Array.isArray(data?.errors) && data.errors.length > 0 ? data.errors[0]?.errorMessage : undefined;
+    const message = validationMessage ?? data?.message ?? data?.Message ?? error.message ?? 'Islem basarisiz oldu.';
     return Promise.reject(new Error(message));
   }
 );
 
+export const passwordSchema = z
+  .string()
+  .min(8)
+  .max(128)
+  .regex(/[A-Z]/)
+  .regex(/[a-z]/)
+  .regex(/[0-9]/);
+
+export const PASSWORD_RULES_MESSAGE = 'Sifre 8-128 karakter olmali; en az bir buyuk harf, bir kucuk harf ve bir rakam icermelidir.';
+
 export const registerSchema = z.object({
   fullName: z.string().min(2),
   email: z.string().email(),
-  userName: z.string().min(3),
-  password: z.string().min(8)
+  userName: z.string().min(3).max(80).regex(/^[A-Za-z0-9._-]+$/),
+  password: passwordSchema
 });
 
 export const loginSchema = z.object({
@@ -70,12 +111,13 @@ export const loginSchema = z.object({
 export const tradeSchema = z.object({
   symbol: z.string().min(1),
   amount: z.number().positive(),
-  requestedPrice: z.number().positive()
+  requestedPrice: z.number().positive(),
+  maxSlippagePercent: z.number().min(0).max(10).default(DEFAULT_MAX_SLIPPAGE_PERCENT)
 });
 
 export type RegisterRequest = z.infer<typeof registerSchema>;
 export type LoginRequest = z.infer<typeof loginSchema>;
-export type TradeRequest = z.infer<typeof tradeSchema>;
+export type TradeRequest = z.input<typeof tradeSchema>;
 
 function parseOrThrow<T>(schema: z.ZodType<T>, request: unknown, message: string): T {
   const result = schema.safeParse(request);
@@ -87,25 +129,37 @@ function parseOrThrow<T>(schema: z.ZodType<T>, request: unknown, message: string
 }
 
 export async function register(request: RegisterRequest): Promise<AuthResultDto> {
-  const body = parseOrThrow(registerSchema, request, 'Lutfen ad soyad, gecerli email, en az 3 karakter kullanici adi ve en az 8 karakter sifre girin.');
+  const body = parseOrThrow(registerSchema, request, `Lutfen ad soyad, gecerli email ve en az 3 karakterlik kullanici adi (harf, rakam, . _ -) girin. ${PASSWORD_RULES_MESSAGE}`);
   const response = await api.post<AuthResultDto>('/api/auth/register', body);
-  tokenStore.set(response.data.token, response.data.refreshToken);
+  tokenStore.set(response.data.token);
   return response.data;
 }
 
 export async function login(request: LoginRequest): Promise<AuthResultDto> {
   const body = parseOrThrow(loginSchema, request, 'Lutfen email/kullanici adi ve sifrenizi kontrol edin.');
   const response = await api.post<AuthResultDto>('/api/auth/login', body);
-  tokenStore.set(response.data.token, response.data.refreshToken);
+  tokenStore.set(response.data.token);
   return response.data;
 }
 
 export async function logout(): Promise<void> {
-  const refreshToken = tokenStore.refresh();
-  if (refreshToken) {
-    await api.post('/api/auth/logout', { refreshToken });
+  try {
+    if (tokenStore.get()) {
+      await api.post('/api/auth/logout', null, { headers: CSRF_HEADER });
+    }
+  } finally {
+    tokenStore.clear();
   }
-  tokenStore.clear();
+}
+
+/** Restores a session after a page reload using the HttpOnly refresh cookie. Returns null when there is none. */
+export async function restoreSession(): Promise<string | null> {
+  try {
+    return await refreshAccessToken();
+  } catch {
+    tokenStore.clear();
+    return null;
+  }
 }
 
 export async function getMe(): Promise<UserDto> {
@@ -119,6 +173,10 @@ export async function updateMe(request: Omit<UserDto, 'id'>): Promise<UserDto> {
 }
 
 export async function changePassword(request: { currentPassword: string; newPassword: string }): Promise<{ message: string }> {
+  if (!passwordSchema.safeParse(request.newPassword).success) {
+    throw new Error(PASSWORD_RULES_MESSAGE);
+  }
+
   const response = await api.put<{ message: string }>('/api/users/me/password', request);
   return response.data;
 }

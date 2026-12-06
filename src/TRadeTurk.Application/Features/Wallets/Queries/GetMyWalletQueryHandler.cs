@@ -60,7 +60,7 @@ public class GetMyWalletQueryHandler : IRequestHandler<GetMyWalletQuery, WalletD
             VirtualCard = card == null ? null : new CardDto
             {
                 CardHolderName = card.CardHolderName,
-                MaskedCardNumber = $"**** **** **** {card.CardNumber[^4..]}",
+                MaskedCardNumber = $"**** **** **** {card.CardLast4}",
                 ExpiryMonth = card.ExpiryMonth,
                 ExpiryYear = card.ExpiryYear
             }

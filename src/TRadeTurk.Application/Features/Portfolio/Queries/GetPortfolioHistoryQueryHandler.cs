@@ -18,7 +18,7 @@ public class GetPortfolioHistoryQueryHandler : IRequestHandler<GetPortfolioHisto
 
     public async Task<IReadOnlyCollection<PortfolioHistoryPointDto>> Handle(GetPortfolioHistoryQuery request, CancellationToken cancellationToken)
     {
-        var userId = _currentUserContext.UserId ?? throw new InvalidOperationException("Oturum bulunamadi.");
+        var userId = _currentUserContext.UserId ?? throw new UnauthorizedAccessException("Oturum bulunamadi.");
         var since = DateTime.UtcNow - ParseRange(request.Range);
 
         return (await _snapshotRepository.FindAsync(s => s.UserId == userId && s.CreatedAt >= since, cancellationToken))

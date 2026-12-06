@@ -26,10 +26,11 @@ public class LogoutCommandHandler : IRequestHandler<LogoutCommand>
         var hash = _refreshTokenService.Hash(request.RefreshToken);
         var token = (await _refreshTokenRepository.FindAsync(t => t.TokenHash == hash, cancellationToken)).FirstOrDefault();
         if (token == null || !token.IsActive) return;
+        if (request.UserId != Guid.Empty && token.UserId != request.UserId) return;
 
         token.Revoke();
         _refreshTokenRepository.Update(token);
+        await _auditService.StageAsync(token.UserId, "Logout", cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
-        await _auditService.LogAsync(token.UserId, "Logout", cancellationToken);
     }
 }

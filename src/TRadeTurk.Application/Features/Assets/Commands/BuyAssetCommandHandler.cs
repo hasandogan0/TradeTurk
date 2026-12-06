@@ -1,15 +1,16 @@
 using MediatR;
+using TRadeTurk.Application.Common;
 using TRadeTurk.Application.Common.Interfaces;
 using TRadeTurk.Application.DTOs;
 using TRadeTurk.Domain.Entities;
 using TRadeTurk.Domain.Enums;
+using TRadeTurk.Application.Features.Orders;
+using TRadeTurk.Domain.Exceptions;
 
 namespace TRadeTurk.Application.Features.Assets.Commands;
 
 public class BuyAssetCommandHandler : IRequestHandler<BuyAssetCommand, TransactionResultDto>
 {
-    private const decimal CommissionRate = 0.001m;
-
     private readonly IRepository<Wallet> _walletRepository;
     private readonly IRepository<Asset> _assetRepository;
     private readonly IRepository<Transaction> _transactionRepository;
@@ -17,6 +18,7 @@ public class BuyAssetCommandHandler : IRequestHandler<BuyAssetCommand, Transacti
     private readonly IPriceProviderContext _priceProviderContext;
     private readonly ICurrentUserContext _currentUserContext;
     private readonly IAuditService _auditService;
+    private readonly IRepository<Order> _orderRepository;
 
     public BuyAssetCommandHandler(
         IRepository<Wallet> walletRepository,
@@ -25,7 +27,8 @@ public class BuyAssetCommandHandler : IRequestHandler<BuyAssetCommand, Transacti
         IUnitOfWork unitOfWork,
         IPriceProviderContext priceProviderContext,
         ICurrentUserContext currentUserContext,
-        IAuditService auditService)
+        IAuditService auditService,
+        IRepository<Order> orderRepository)
     {
         _walletRepository = walletRepository;
         _assetRepository = assetRepository;
@@ -34,11 +37,12 @@ public class BuyAssetCommandHandler : IRequestHandler<BuyAssetCommand, Transacti
         _priceProviderContext = priceProviderContext;
         _currentUserContext = currentUserContext;
         _auditService = auditService;
+        _orderRepository = orderRepository;
     }
 
     public async Task<TransactionResultDto> Handle(BuyAssetCommand request, CancellationToken cancellationToken)
     {
-        var userId = _currentUserContext.UserId ?? throw new InvalidOperationException("Oturum bulunamadi.");
+        var userId = _currentUserContext.UserId ?? throw new UnauthorizedAccessException("Oturum bulunamadi.");
         var symbol = request.Symbol.Trim().ToUpperInvariant();
         var wallet = (await _walletRepository.FindAsync(w => w.UserId == userId, cancellationToken)).FirstOrDefault();
 
@@ -55,11 +59,27 @@ public class BuyAssetCommandHandler : IRequestHandler<BuyAssetCommand, Transacti
 
         var slippagePercentage = (decimal)(Random.Shared.NextDouble() * (0.002 - 0.0005) + 0.0005);
         var executedPrice = actualPrice * (1 + slippagePercentage);
+
+        if (request.MaxSlippagePercent.HasValue && request.RequestedPrice > 0)
+        {
+            var deviationPercent = Math.Abs(executedPrice - request.RequestedPrice) / request.RequestedPrice * 100m;
+            if (deviationPercent > request.MaxSlippagePercent.Value)
+            {
+                return new TransactionResultDto { IsSuccess = false, Message = "Fiyat izin verilen kayma toleransinin disina cikti. Lutfen tekrar deneyin." };
+            }
+        }
+
+        var reservations = await OrderReservations.LoadAsync(_orderRepository, userId, null, cancellationToken);
         var slippageDifference = executedPrice - request.RequestedPrice;
 
         var cost = request.Amount * executedPrice;
-        var commission = cost * CommissionRate;
+        var commission = cost * TradingConstants.CommissionRate;
         var totalDeduct = cost + commission;
+
+        if (wallet.FiatBalance - reservations.ReservedFiat < totalDeduct)
+        {
+            return new TransactionResultDto { IsSuccess = false, Message = "Yetersiz bakiye (bekleyen emirler dahil)." };
+        }
 
         try
         {
@@ -86,8 +106,8 @@ public class BuyAssetCommandHandler : IRequestHandler<BuyAssetCommand, Transacti
             transaction.MarkAsCompleted();
             await _transactionRepository.AddAsync(transaction, cancellationToken);
 
+            await _auditService.StageAsync(userId, $"Buy {symbol}", cancellationToken);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
-            await _auditService.LogAsync(userId, $"Buy {symbol}", cancellationToken);
 
             return new TransactionResultDto
             {
@@ -99,7 +119,7 @@ public class BuyAssetCommandHandler : IRequestHandler<BuyAssetCommand, Transacti
                 SlippageAmount = slippageDifference
             };
         }
-        catch (InvalidOperationException ex)
+        catch (DomainException ex)
         {
             return new TransactionResultDto { IsSuccess = false, Message = ex.Message };
         }

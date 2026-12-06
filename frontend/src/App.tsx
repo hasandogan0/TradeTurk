@@ -40,6 +40,7 @@ import {
   getWallet,
   login,
   logout as logoutRequest,
+  restoreSession,
   register,
   tokenStore,
   updateMe
@@ -69,6 +70,7 @@ const coinName = (symbol: string) => ({
 export function App() {
   const queryClient = useQueryClient();
   const [token, setToken] = useState(() => tokenStore.get());
+  const [restoringSession, setRestoringSession] = useState(() => !tokenStore.get());
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [page, setPage] = useState<Page>('dashboard');
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -102,6 +104,21 @@ export function App() {
     }
   }, [meQuery.isError]);
 
+  // Keep React state in sync with the in-memory token (refresh, failed refresh, logout).
+  useEffect(() => tokenStore.subscribe(setToken), []);
+
+  // After a page reload the access token is gone; try to restore the session from the HttpOnly refresh cookie.
+  useEffect(() => {
+    if (tokenStore.get()) return;
+    let cancelled = false;
+    void restoreSession().then((restored) => {
+      if (!cancelled && restored) setToken(restored);
+    }).finally(() => {
+      if (!cancelled) setRestoringSession(false);
+    });
+    return () => { cancelled = true; };
+  }, []);
+
   useEffect(() => {
     if (!marketQuery.data) return;
     setPrices((current) => {
@@ -122,7 +139,23 @@ export function App() {
   }, [marketQuery.data]);
 
   useEffect(() => {
-    const connection = new HubConnectionBuilder().withUrl(`${API_BASE_URL}/priceHub`).withAutomaticReconnect().build();
+    if (!token) return;
+    // The token lets the server route order notifications to this user only (Clients.User).
+    const connection = new HubConnectionBuilder()
+      .withUrl(`${API_BASE_URL}/priceHub`, { accessTokenFactory: () => tokenStore.get() ?? '' })
+      .withAutomaticReconnect()
+      .build();
+    connection.on('ReceiveNotification', (notification: { status?: string; message?: string }) => {
+      if (!notification?.message) return;
+      setNotice({ type: notification.status === 'FILLED' ? 'success' : 'error', message: notification.message });
+      void Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['wallet'] }),
+        queryClient.invalidateQueries({ queryKey: ['transactions'] }),
+        queryClient.invalidateQueries({ queryKey: ['orders-open'] }),
+        queryClient.invalidateQueries({ queryKey: ['orders-history'] }),
+        queryClient.invalidateQueries({ queryKey: ['portfolio-summary'] })
+      ]);
+    });
     connection.on('ReceivePriceUpdate', (symbol: string, price: number) => {
       setPrices((current) => ({
         ...current,
@@ -147,7 +180,7 @@ export function App() {
       .then(() => setConnectionLabel(connection.state === HubConnectionState.Connected ? 'Canlı Veri Bağlı' : 'Bağlanıyor...'))
       .catch(() => setConnectionLabel('Bağlantı Hatası'));
     return () => { void connection.stop(); };
-  }, []);
+  }, [token, queryClient]);
 
   const selectedTicker = prices[selectedSymbol] ?? initialPrices.BTCUSDT;
   const selectedPrice = selectedTicker.price ?? 0;
@@ -228,6 +261,10 @@ export function App() {
 
   function toggleFavorite(symbol: string) {
     setFavorites((current) => current.includes(symbol) ? current.filter((item) => item !== symbol) : [...current, symbol]);
+  }
+
+  if (!token && restoringSession) {
+    return <div className="grid min-h-screen place-items-center bg-ink text-slate-300"><Loader2 aria-label="Oturum yükleniyor" className="animate-spin" size={32} /></div>;
   }
 
   if (!token) {
@@ -905,7 +942,7 @@ function SettingsPage({ user, onSaved, setNotice }: { user?: UserDto; onSaved: (
   useEffect(() => { if (user) setProfile({ fullName: user.fullName, email: user.email, userName: user.userName, preferredCurrency: user.preferredCurrency, themePreference: user.themePreference }); }, [user]);
   
   const saveProfile = useMutation({ mutationFn: () => updateMe(profile), onSuccess: (saved) => { onSaved(saved); setNotice({ type: 'success', message: 'Ayarlar güncellendi.' }); }, onError: (e) => setNotice({ type: 'error', message: e instanceof Error ? e.message : 'Ayarlar kaydedilemedi.' }) });
-  const savePassword = useMutation({ mutationFn: () => changePassword(passwords), onSuccess: () => { setPasswords({ currentPassword: '', newPassword: '' }); setNotice({ type: 'success', message: 'Şifre başarıyla güncellendi.' }); }, onError: (e) => setNotice({ type: 'error', message: e instanceof Error ? e.message : 'Şifre güncellenemedi.' }) });
+  const savePassword = useMutation({ mutationFn: () => changePassword(passwords), onSuccess: () => { setPasswords({ currentPassword: '', newPassword: '' }); setNotice({ type: 'success', message: 'Şifre başarıyla güncellendi. Diğer oturumlar kapatıldı.' }); }, onError: (e) => setNotice({ type: 'error', message: e instanceof Error ? e.message : 'Şifre güncellenemedi.' }) });
   
   return (
     <div className="animate-fadeIn">

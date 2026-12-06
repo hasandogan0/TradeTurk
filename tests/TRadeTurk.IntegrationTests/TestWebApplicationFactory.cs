@@ -38,6 +38,8 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
             services.RemoveAll<IHostedService>();
             services.RemoveAll<IPriceProviderContext>();
             services.RemoveAll<IMarketDataService>();
+            services.RemoveAll<ICacheService>();
+            services.AddSingleton<ICacheService>(sp => sp.GetRequiredService<InMemoryCacheService>());
 
             _connection.Open();
 

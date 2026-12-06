@@ -1,6 +1,7 @@
 using MediatR;
 using TRadeTurk.Application.Common.Interfaces;
 using TRadeTurk.Domain.Entities;
+using TRadeTurk.Domain.Exceptions;
 
 namespace TRadeTurk.Application.Features.Users.Commands;
 
@@ -10,9 +11,16 @@ public class ChangePasswordCommandHandler : IRequestHandler<ChangePasswordComman
     private readonly IPasswordHasher _passwordHasher;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IAuditService _auditService;
+    private readonly IRepository<RefreshToken> _refreshTokenRepository;
 
-    public ChangePasswordCommandHandler(IRepository<User> userRepository, IPasswordHasher passwordHasher, IUnitOfWork unitOfWork, IAuditService auditService)
+    public ChangePasswordCommandHandler(
+        IRepository<User> userRepository,
+        IPasswordHasher passwordHasher,
+        IUnitOfWork unitOfWork,
+        IAuditService auditService,
+        IRepository<RefreshToken> refreshTokenRepository)
     {
+        _refreshTokenRepository = refreshTokenRepository;
         _userRepository = userRepository;
         _passwordHasher = passwordHasher;
         _unitOfWork = unitOfWork;
@@ -25,13 +33,22 @@ public class ChangePasswordCommandHandler : IRequestHandler<ChangePasswordComman
         if (user == null) return false;
         if (!_passwordHasher.Verify(request.CurrentPassword, user.PasswordHash))
         {
-            throw new InvalidOperationException("Mevcut sifre hatali.");
+            throw new DomainException("Mevcut sifre hatali.");
         }
 
         user.ChangePasswordHash(_passwordHasher.Hash(request.NewPassword));
         _userRepository.Update(user);
+
+        // A password change ends every existing session (refresh tokens) of the user.
+        var activeTokens = await _refreshTokenRepository.FindAsync(t => t.UserId == user.Id && t.RevokedAt == null, cancellationToken);
+        foreach (var token in activeTokens)
+        {
+            token.Revoke();
+            _refreshTokenRepository.Update(token);
+        }
+
+        await _auditService.StageAsync(user.Id, "PasswordChange", cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
-        await _auditService.LogAsync(user.Id, "PasswordChange", cancellationToken);
         return true;
     }
 }

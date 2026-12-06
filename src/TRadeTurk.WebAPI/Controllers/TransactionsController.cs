@@ -21,10 +21,10 @@ public class TransactionsController : ControllerBase
     }
 
     [HttpGet("me")]
-    public async Task<IActionResult> GetMine()
+    public async Task<IActionResult> GetMine([FromQuery] int page = 1, [FromQuery] int pageSize = 50)
     {
         var userId = User.SetCurrentUserFromClaims(_currentUserContext);
-        var transactions = await _mediator.Send(new GetMyTransactionsQuery { UserId = userId });
+        var transactions = await _mediator.Send(new GetMyTransactionsQuery { UserId = userId, Page = page, PageSize = pageSize });
         return Ok(transactions);
     }
 }

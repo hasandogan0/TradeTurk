@@ -51,17 +51,10 @@ public class AuditLogTests
     public async Task Logout_ShouldCreateAuditLogEntry()
     {
         await using var factory = new TestWebApplicationFactory();
-        var client = factory.CreateClient();
+        var client = factory.CreateCookielessClient();
+        var session = await client.LoginAsync("test@example.com", "Test12345!");
 
-        var login = await client.PostAsJsonAsync("/api/auth/login", new
-        {
-            emailOrUserName = "test@example.com",
-            password = "Test12345!"
-        });
-        var auth = await login.Content.ReadFromJsonAsync<AuthResponse>();
-
-        await client.AuthenticateAsSeededUserAsync();
-        await client.PostAsJsonAsync("/api/auth/logout", new { refreshToken = auth!.RefreshToken });
+        await client.LogoutAsync(session.Token, session.RefreshCookie);
 
         using var scope = factory.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
@@ -89,11 +82,5 @@ public class AuditLogTests
         var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var logs = await context.AuditLogs.ToListAsync();
         logs.Should().Contain(l => l.Action.StartsWith("OrderCreate"));
-    }
-
-    private sealed class AuthResponse
-    {
-        public string Token { get; set; } = string.Empty;
-        public string RefreshToken { get; set; } = string.Empty;
     }
 }

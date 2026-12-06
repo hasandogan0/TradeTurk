@@ -20,15 +20,6 @@ public class AssetsController : ControllerBase
         _currentUserContext = currentUserContext;
     }
 
-    [HttpGet("{userId:guid}")]
-    public async Task<IActionResult> GetAssets(Guid userId)
-    {
-        _currentUserContext.SetUserId(userId);
-        var assets = await _mediator.Send(new GetUserAssetsQuery { UserId = userId });
-
-        return Ok(assets);
-    }
-
     [HttpGet("me")]
     public async Task<IActionResult> GetMyAssets()
     {

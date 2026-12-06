@@ -30,6 +30,11 @@ internal class InMemoryRepository<T> : IRepository<T> where T : BaseEntity
         return Task.FromResult(_items.AsQueryable().Where(predicate).AsEnumerable());
     }
 
+    public Task<IReadOnlyList<T>> FindPageAsync(Expression<Func<T, bool>> predicate, int skip, int take, CancellationToken cancellationToken = default)
+    {
+        return Task.FromResult<IReadOnlyList<T>>(_items.AsQueryable().Where(predicate).OrderByDescending(e => e.CreatedAt).Skip(skip).Take(take).ToList());
+    }
+
     public Task AddAsync(T entity, CancellationToken cancellationToken = default)
     {
         _items.Add(entity);

@@ -1,4 +1,5 @@
 using TRadeTurk.Domain.Common;
+using TRadeTurk.Domain.Exceptions;
 
 namespace TRadeTurk.Domain.Entities;
 
@@ -41,7 +42,7 @@ public class Asset : BaseEntity
     public void DeductAmount(decimal amount)
     {
         if (amount <= 0) throw new ArgumentException("Amount must be greater than zero.");
-        if(Amount < amount) throw new InvalidOperationException("Yetersiz kripto varlık.");
+        if(Amount < amount) throw new DomainException("Yetersiz kripto varlık.");
         
         Amount -= amount;
         

@@ -5,6 +5,10 @@ on:
     branches: [ main ]
   pull_request:
     branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build-test:
@@ -15,7 +19,6 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-          dotnet-quality: 'preview'
 
       - uses: actions/setup-node@v4
         with:
@@ -26,6 +29,14 @@ jobs:
       - name: Restore
         run: dotnet restore TRadeTurk.slnx
 
+      - name: Check vulnerable NuGet packages
+        run: |
+          dotnet list TRadeTurk.slnx package --vulnerable --include-transitive | tee vulnerable.txt
+          if grep -q "has the following vulnerable packages" vulnerable.txt; then
+            echo "::error::Vulnerable NuGet packages found"
+            exit 1
+          fi
+
       - name: Build
         run: dotnet build TRadeTurk.slnx --no-restore
 
@@ -35,6 +46,14 @@ jobs:
       - name: Frontend install
         working-directory: frontend
         run: npm ci
+
+      - name: Frontend audit
+        working-directory: frontend
+        run: npm audit --audit-level=high --omit=dev
+
+      - name: Frontend tests
+        working-directory: frontend
+        run: npm test
 
       - name: Frontend build
         working-directory: frontend
