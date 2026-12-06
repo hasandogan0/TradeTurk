@@ -21,7 +21,5 @@ public class TransactionConfiguration : IEntityTypeConfiguration<Transaction>
         builder.Property(t => t.Symbol)
             .HasMaxLength(20);
 
-        builder.Property(t => t.RowVersion)
-            .IsRowVersion();
     }
 }

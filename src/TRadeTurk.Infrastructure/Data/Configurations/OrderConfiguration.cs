@@ -21,7 +21,6 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(o => o.Side).HasConversion<string>().HasMaxLength(10);
         builder.Property(o => o.Type).HasConversion<string>().HasMaxLength(20);
         builder.Property(o => o.Status).HasConversion<string>().HasMaxLength(20);
-        builder.Property(o => o.RowVersion).IsRowVersion();
 
         builder.HasIndex(o => new { o.UserId, o.Status, o.CreatedAt });
         builder.HasIndex(o => new { o.Status, o.Symbol });
