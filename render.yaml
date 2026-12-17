@@ -24,17 +24,23 @@ services:
         value: https://tradeturk-frontend.onrender.com
       - key: Jwt__Secret
         generateValue: true
+      # onrender.com is on the public suffix list: frontend and API are different sites,
+      # so a Strict cookie would never be sent. The CSRF header still protects refresh/logout.
+      - key: Auth__RefreshCookie__SameSite
+        value: None
 
   - type: keyvalue
     name: tradeturk-redis
     region: frankfurt
     plan: free
+    # Private network only.
+    ipAllowList: []
 
-  - type: static
+  - type: web
+    runtime: static
     name: tradeturk-frontend
-    region: frankfurt
     buildCommand: npm ci && npm run build
-    staticPublishPath: frontend/dist
+    staticPublishPath: ./dist
     rootDir: frontend
     envVars:
       - key: VITE_API_BASE_URL
