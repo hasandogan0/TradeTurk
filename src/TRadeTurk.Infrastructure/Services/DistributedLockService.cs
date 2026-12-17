@@ -139,7 +139,8 @@ public sealed class RedisDistributedLockService : IDistributedLockService, IAsyn
 public static class RedisConfiguration
 {
     public static string GetConnectionString(IConfiguration configuration) =>
-        configuration.GetConnectionString("Redis")
-        ?? configuration["Redis:ConnectionString"]
-        ?? "localhost:6379";
+        ConnectionStringNormalizer.Redis(
+            configuration.GetConnectionString("Redis")
+            ?? configuration["Redis:ConnectionString"]
+            ?? "localhost:6379");
 }

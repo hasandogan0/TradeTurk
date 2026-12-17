@@ -17,8 +17,6 @@ public class WalletConfiguration : IEntityTypeConfiguration<Wallet>
             .HasColumnType("decimal(18, 4)")
             .IsRequired();
 
-        builder.Property(w => w.RowVersion)
-            .IsRowVersion();
             
         // One-to-Many ilişkiler
         builder.HasMany(w => w.Assets)

@@ -1,0 +1,54 @@
+services:
+  - type: web
+    name: tradeturk-api
+    runtime: docker
+    region: frankfurt
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: ASPNETCORE_URLS
+        value: http://0.0.0.0:10000
+      - key: ConnectionStrings__DefaultConnection
+        fromDatabase:
+          name: tradeturk-db
+          property: connectionString
+      - key: Redis__ConnectionString
+        fromService:
+          type: keyvalue
+          name: tradeturk-redis
+          property: connectionString
+      - key: Frontend__BaseUrl
+        value: https://tradeturk-frontend.onrender.com
+      - key: Jwt__Secret
+        generateValue: true
+      # onrender.com is on the public suffix list: frontend and API are different sites,
+      # so a Strict cookie would never be sent. The CSRF header still protects refresh/logout.
+      - key: Auth__RefreshCookie__SameSite
+        value: None
+
+  - type: keyvalue
+    name: tradeturk-redis
+    region: frankfurt
+    plan: free
+    # Private network only.
+    ipAllowList: []
+
+  - type: web
+    runtime: static
+    name: tradeturk-frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: ./dist
+    rootDir: frontend
+    envVars:
+      - key: VITE_API_BASE_URL
+        value: https://tradeturk-api.onrender.com
+
+databases:
+  - name: tradeturk-db
+    region: frankfurt
+    plan: free
+    databaseName: tradeturk
+    user: tradeturk

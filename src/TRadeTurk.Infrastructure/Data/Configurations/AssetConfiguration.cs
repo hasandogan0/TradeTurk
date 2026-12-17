@@ -20,9 +20,6 @@ public class AssetConfiguration : IEntityTypeConfiguration<Asset>
         builder.Property(a => a.Amount).HasColumnType("decimal(18, 8)");
         builder.Property(a => a.AverageCost).HasColumnType("decimal(18, 4)");
 
-        builder.Property(a => a.RowVersion)
-            .IsRowVersion();
-
         builder.HasIndex(a => new { a.UserId, a.WalletId, a.Symbol })
             .IsUnique();
     }

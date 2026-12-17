@@ -17,7 +17,7 @@ Yerel ortamda calistirmak icin asagidaki araclar kurulu olmalidir:
 
 - .NET SDK
 - Node.js ve npm
-- SQL Server LocalDB veya SQL Server
+- PostgreSQL (yerelde ya da Docker ile)
 
 Kurulumlari kontrol etmek icin terminalde su komutlari calistirabilirsiniz:
 
@@ -62,21 +62,21 @@ http://localhost:5129/api/markets/symbols
 
 Bu endpoint desteklenen kripto sembollerini JSON olarak dondurmelidir.
 
-### SQL Server LocalDB Notu
+### PostgreSQL Notu
 
-Varsayilan gelistirme ayarlarinda uygulama su connection string ile LocalDB kullanir:
+Varsayilan gelistirme ayarlarinda uygulama su connection string ile yerel PostgreSQL'e baglanir (`appsettings.Development.json`):
 
 ```text
-Server=(localdb)\mssqllocaldb;Database=TRadeTurkDb;Trusted_Connection=True;MultipleActiveResultSets=true
+Host=localhost;Port=5432;Database=tradeturk;Username=postgres;Password=postgres
 ```
 
-Backend calisirken LocalDB hatasi alirsaniz asagidaki komutu deneyin:
+Yerelde PostgreSQL yoksa asagidaki komutla bir tane baslatabilirsiniz:
 
 ```bash
-sqllocaldb start MSSQLLocalDB
+docker run -d --name tradeturk-pg -e POSTGRES_DB=tradeturk -e POSTGRES_PASSWORD=postgres -p 5432:5432 postgres:16-alpine
 ```
 
-Daha sonra backend komutunu tekrar calistirin:
+Baglanti hatasi alirsaniz veritabaninin calistigindan emin olun, sonra backend komutunu tekrar calistirin:
 
 ```bash
 dotnet run --project src/TRadeTurk.WebAPI --urls http://localhost:5129
@@ -128,7 +128,8 @@ docker compose up --build
 
 Docker Compose su servisleri baslatir:
 
-- SQL Server
+- PostgreSQL
+- Redis
 - Backend API
 - Frontend
 
@@ -152,7 +153,6 @@ Backend:
 
 ```bash
 cd %USERPROFILE%\Desktop\YmUygulamalar2\TradeTurk
-sqllocaldb start MSSQLLocalDB
 dotnet run --project src/TRadeTurk.WebAPI --urls http://localhost:5129
 ```
 

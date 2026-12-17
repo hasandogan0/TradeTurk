@@ -15,7 +15,6 @@ public class PortfolioSnapshotConfiguration : IEntityTypeConfiguration<Portfolio
         builder.Property(s => s.AvailableUSDT).HasColumnType("decimal(18, 8)");
         builder.Property(s => s.AssetValue).HasColumnType("decimal(18, 8)");
         builder.Property(s => s.TotalPnL).HasColumnType("decimal(18, 8)");
-        builder.Property(s => s.RowVersion).IsRowVersion();
 
         builder.HasIndex(s => new { s.UserId, s.CreatedAt });
     }

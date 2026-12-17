@@ -40,7 +40,7 @@ See [docs/architecture.md](docs/architecture.md) for the longer version.
 ## Tech Stack
 
 - .NET 10, ASP.NET Core, EF Core, MediatR, FluentValidation
-- SQL Server, Unit of Work, optimistic concurrency via `RowVersion`
+- PostgreSQL, Unit of Work, optimistic concurrency via the `xmin` system column
 - SignalR for live updates with a Redis backplane for horizontal scaling
 - React, TypeScript, TanStack Query, Tailwind, Lucide Icons
 - Binance API through Proxy Pattern and strategy-based price providers
@@ -82,10 +82,14 @@ cp frontend/.env.example frontend/.env
 docker compose up --build
 ```
 
-Every value in `.env` is required (SQL Server password, JWT secret, Redis password); compose refuses
-to start with a missing value. Redis and SQL Server are only reachable inside the compose network.
+Every value in `.env` is required (PostgreSQL password, JWT secret, Redis password); compose refuses
+to start with a missing value. Redis and PostgreSQL are only reachable inside the compose network.
 
 The Docker stack includes Redis for distributed Binance price and ticker caching. If Redis is unavailable, the API falls back to in-memory caching.
+
+## Live demo deployment
+
+The repository includes a Render Blueprint in [`render.yaml`](render.yaml) for the API, frontend, PostgreSQL and Redis-compatible Key Value services. In Render, choose **New > Blueprint**, connect this repository, and apply the Blueprint. The free PostgreSQL database expires after 30 days and free services may spin down when idle.
 
 ## API
 

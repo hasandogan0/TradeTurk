@@ -38,9 +38,19 @@ public class ApplicationDbContext : DbContext
         foreach (var entityType in modelBuilder.Model.GetEntityTypes()
             .Where(t => typeof(TRadeTurk.Domain.Common.BaseEntity).IsAssignableFrom(t.ClrType)))
         {
-            modelBuilder.Entity(entityType.ClrType)
-                .Property(nameof(TRadeTurk.Domain.Common.BaseEntity.RowVersion))
-                .IsRowVersion();
+            var rowVersion = modelBuilder.Entity(entityType.ClrType)
+                .Property<uint>(nameof(TRadeTurk.Domain.Common.BaseEntity.RowVersion));
+
+            if (Database.IsNpgsql())
+            {
+                // Npgsql maps a uint row version to PostgreSQL's xmin system column.
+                rowVersion.IsRowVersion();
+            }
+            else
+            {
+                // Other providers (e.g. SQLite in tests) have no xmin: keep it a plain concurrency token.
+                rowVersion.IsConcurrencyToken();
+            }
         }
 
         modelBuilder.Entity<Wallet>()
