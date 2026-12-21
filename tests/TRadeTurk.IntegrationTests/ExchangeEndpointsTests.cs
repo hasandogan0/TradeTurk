@@ -16,7 +16,7 @@ public class ExchangeEndpointsTests
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var exchanges = await response.Content.ReadFromJsonAsync<List<ExchangeResponse>>();
-        exchanges.Should().Contain(e => e.Code == "BIST" && e.Currency == "TRY" && e.SymbolCount == 30 && !e.SupportsTrading);
+        exchanges.Should().Contain(e => e.Code == "BIST" && e.Currency == "TRY" && e.SymbolCount == 30 && e.SupportsTrading);
         exchanges.Should().Contain(e => e.Code == "CRYPTO" && e.SupportsTrading);
     }
 
@@ -31,7 +31,7 @@ public class ExchangeEndpointsTests
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var quotes = await response.Content.ReadFromJsonAsync<List<QuoteResponse>>();
         quotes.Should().HaveCount(30);
-        quotes.Should().Contain(q => q.Symbol == "THYAO" && q.Currency == "TRY" && q.Price == 100m);
+        quotes.Should().Contain(q => q.Symbol == "THYAO" && q.TradingSymbol == "THYAO.IS" && q.Currency == "TRY" && q.Price == 100m && q.PriceUsdt == 2m);
     }
 
     [Fact]
@@ -69,5 +69,7 @@ public class ExchangeEndpointsTests
         public string Symbol { get; set; } = string.Empty;
         public string Currency { get; set; } = string.Empty;
         public decimal Price { get; set; }
+        public decimal PriceUsdt { get; set; }
+        public string TradingSymbol { get; set; } = string.Empty;
     }
 }

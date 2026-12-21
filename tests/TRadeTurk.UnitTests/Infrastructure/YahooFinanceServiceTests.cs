@@ -146,3 +146,90 @@ public class YahooFinanceServiceTests
         }
     }
 }
+
+public class YahooFinanceFxTests
+{
+    private const string TryRateJson = """{"chart":{"result":[{"meta":{"currency":"TRY","regularMarketPrice":50}}]}}""";
+
+    [Theory]
+    [InlineData("USD")]
+    [InlineData("usdt")]
+    public async Task GetUsdtPerUnitAsync_ForDollarCurrencies_ShouldBeOneWithoutCallingProvider(string currency)
+    {
+        var handler = new CountingHandler(_ => new HttpResponseMessage(HttpStatusCode.OK));
+
+        (await CreateService(handler).GetUsdtPerUnitAsync(currency)).Should().Be(1m);
+        handler.Calls.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task GetUsdtPerUnitAsync_ForLira_ShouldInvertTheUsdTryRateAndCacheIt()
+    {
+        var handler = new CountingHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(TryRateJson, Encoding.UTF8, "application/json") });
+        var service = CreateService(handler);
+
+        var first = await service.GetUsdtPerUnitAsync("TRY");
+        var second = await service.GetUsdtPerUnitAsync("TRY");
+
+        first.Should().Be(0.02m);
+        second.Should().Be(0.02m);
+        handler.Calls.Should().Be(1);
+        handler.LastUrl.Should().Contain("TRY%3DX");
+    }
+
+    [Fact]
+    public async Task GetUsdtPerUnitAsync_WhenProviderFails_ShouldReturnZero()
+    {
+        var handler = new CountingHandler(_ => throw new HttpRequestException("down"));
+
+        (await CreateService(handler).GetUsdtPerUnitAsync("TRY")).Should().Be(0m);
+    }
+
+    [Fact]
+    public async Task GetQuoteAsync_ShouldCacheSuccessfulQuotesPerSymbol()
+    {
+        var json = """{"chart":{"result":[{"meta":{"regularMarketPrice":339.5,"currency":"TRY"}}]}}""";
+        var handler = new CountingHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") });
+        var service = CreateService(handler);
+        var bist = ExchangeCatalog.Find("BIST")!;
+
+        var first = await service.GetQuoteAsync(bist, "THYAO");
+        var second = await service.GetQuoteAsync(bist, "THYAO");
+
+        first!.Price.Should().Be(339.5m);
+        second!.Price.Should().Be(339.5m);
+        handler.Calls.Should().Be(1);
+        handler.LastUrl.Should().Contain("THYAO.IS");
+    }
+
+    [Fact]
+    public async Task GetQuoteAsync_WhenProviderReturnsNothing_ShouldReturnNull()
+    {
+        var handler = new CountingHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound));
+
+        (await CreateService(handler).GetQuoteAsync(ExchangeCatalog.Find("NASDAQ")!, "AAPL")).Should().BeNull();
+    }
+
+    private static YahooFinanceService CreateService(HttpMessageHandler handler)
+    {
+        var client = new HttpClient(handler) { BaseAddress = new Uri("https://example.test/") };
+        return new YahooFinanceService(client, new InMemoryCacheService(new MemoryCache(new MemoryCacheOptions())), NullLogger<YahooFinanceService>.Instance);
+    }
+
+    private sealed class CountingHandler : HttpMessageHandler
+    {
+        private readonly Func<string, HttpResponseMessage> _respond;
+
+        public CountingHandler(Func<string, HttpResponseMessage> respond) => _respond = respond;
+
+        public int Calls { get; private set; }
+        public string LastUrl { get; private set; } = string.Empty;
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Calls++;
+            LastUrl = request.RequestUri!.ToString();
+            return Task.FromResult(_respond(LastUrl));
+        }
+    }
+}

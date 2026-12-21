@@ -12,6 +12,9 @@ public sealed record ExchangeDefinition(
     IReadOnlyList<string> Symbols)
 {
     public string ToProviderSymbol(string symbol) => symbol + ProviderSuffix;
+
+    /// <summary>The symbol stored on assets and transactions; for BIST it carries the .IS suffix so it never collides with other exchanges.</summary>
+    public string ToTradingSymbol(string symbol) => ToProviderSymbol(symbol);
 }
 
 public static class ExchangeCatalog
@@ -22,17 +25,17 @@ public static class ExchangeCatalog
     public static readonly IReadOnlyList<ExchangeDefinition> All = new[]
     {
         new ExchangeDefinition(Crypto, "Kripto (Binance)", "Global", "USDT", string.Empty, true, MarketSymbols.Supported.ToArray()),
-        new ExchangeDefinition(Bist, "Borsa İstanbul", "Türkiye", "TRY", ".IS", false, new[]
+        new ExchangeDefinition(Bist, "Borsa İstanbul", "Türkiye", "TRY", ".IS", true, new[]
         {
             "THYAO", "GARAN", "AKBNK", "ISCTR", "YKBNK", "VAKBN", "HALKB", "ASELS", "BIMAS", "MGROS",
             "EREGL", "KRDMD", "KCHOL", "SAHOL", "SISE", "TUPRS", "PETKM", "FROTO", "TOASO", "ARCLK",
             "PGSUS", "TAVHL", "TCELL", "TTKOM", "EKGYO", "SASA", "HEKTS", "ENKAI", "ODAS", "MAVI"
         }),
-        new ExchangeDefinition("NASDAQ", "NASDAQ", "ABD", "USD", string.Empty, false, new[]
+        new ExchangeDefinition("NASDAQ", "NASDAQ", "ABD", "USD", string.Empty, true, new[]
         {
             "AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "META", "TSLA", "AVGO", "NFLX", "AMD"
         }),
-        new ExchangeDefinition("NYSE", "New York Stock Exchange", "ABD", "USD", string.Empty, false, new[]
+        new ExchangeDefinition("NYSE", "New York Stock Exchange", "ABD", "USD", string.Empty, true, new[]
         {
             "JPM", "V", "WMT", "XOM", "JNJ", "KO", "DIS", "BA", "NKE", "PG"
         })

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { filterQuotes, formatChange, formatQuotePrice, formatVolume, sortQuotes } from './marketUtils';
+import { displaySymbol, estimateTrade, filterQuotes, formatChange, formatQuotePrice, formatVolume, isValidQuantity, sortQuotes } from './marketUtils';
 import type { StockQuoteDto } from './types';
 
 const quote = (symbol: string, name: string, price: number, changePercent: number, volume: number): StockQuoteDto => ({
-  symbol, name, currency: 'TRY', price, changePercent, high: price, low: price, volume, retrievedAtUtc: ''
+  symbol, tradingSymbol: symbol, name, currency: 'TRY', price, priceUsdt: price, changePercent, high: price, low: price, volume, retrievedAtUtc: ''
 });
 
 const sample = [
@@ -56,5 +56,40 @@ describe('formatters', () => {
     expect(formatQuotePrice(339.5, 'TRY')).toContain('339,50');
     expect(formatQuotePrice(10, 'USDT')).toContain('10');
     expect(formatQuotePrice(5, 'NOT_A_CURRENCY')).toBe('5.00 NOT_A_CURRENCY');
+  });
+});
+
+describe('estimateTrade', () => {
+  it('adds the 0.1% commission to buys and subtracts it from sells', () => {
+    const buy = estimateTrade('buy', 10, 100);
+    const sell = estimateTrade('sell', 10, 100);
+    expect(buy).toEqual({ gross: 1000, fee: 1, total: 1001 });
+    expect(sell).toEqual({ gross: 1000, fee: 1, total: 999 });
+  });
+
+  it('is zero for a zero quantity', () => {
+    expect(estimateTrade('buy', 0, 50).total).toBe(0);
+  });
+});
+
+describe('isValidQuantity', () => {
+  it('rejects non-positive and non-finite values', () => {
+    for (const value of [0, -1, NaN, Infinity]) {
+      expect(isValidQuantity(value, false)).toBe(false);
+    }
+  });
+
+  it('requires whole numbers for stocks but allows fractions otherwise', () => {
+    expect(isValidQuantity(2.5, true)).toBe(false);
+    expect(isValidQuantity(3, true)).toBe(true);
+    expect(isValidQuantity(0.25, false)).toBe(true);
+  });
+});
+
+describe('displaySymbol', () => {
+  it('strips the BIST suffix and the USDT quote asset', () => {
+    expect(displaySymbol('THYAO.IS')).toBe('THYAO');
+    expect(displaySymbol('BTCUSDT')).toBe('BTC');
+    expect(displaySymbol('AAPL')).toBe('AAPL');
   });
 });

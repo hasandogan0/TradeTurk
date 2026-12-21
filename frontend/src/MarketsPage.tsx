@@ -1,8 +1,11 @@
-import { useQuery } from '@tanstack/react-query';
-import { AlertCircle, Globe2, Loader2, Search } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { AlertCircle, Globe2, Loader2, Search, X } from 'lucide-react';
 import { useState } from 'react';
-import { getExchangeQuotes, getExchanges } from './api';
-import { filterQuotes, formatChange, formatQuotePrice, formatVolume, sortQuotes, type QuoteSort } from './marketUtils';
+import { executeTrade, getExchangeQuotes, getExchanges } from './api';
+import type { AssetDto, StockQuoteDto, TradeMode } from './types';
+import { displaySymbol, estimateTrade, filterQuotes, formatChange, formatQuotePrice, formatVolume, isValidQuantity, sortQuotes, type QuoteSort } from './marketUtils';
+
+type Notice = { type: 'success' | 'error'; message: string };
 
 const sortOptions: [QuoteSort, string][] = [
   ['symbol', 'Sembol'],
@@ -11,7 +14,8 @@ const sortOptions: [QuoteSort, string][] = [
   ['volume', 'Hacim']
 ];
 
-export function MarketsPage() {
+export function MarketsPage({ assets, setNotice }: { assets: AssetDto[]; setNotice: (notice: Notice) => void }) {
+  const [tradeTarget, setTradeTarget] = useState<StockQuoteDto | null>(null);
   const [exchangeCode, setExchangeCode] = useState('BIST');
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<QuoteSort>('volume');
@@ -70,7 +74,7 @@ export function MarketsPage() {
 
         {quotesQuery.isLoading && <div className="p-8 text-center text-slate-400">Veriler yükleniyor…</div>}
         {quotesQuery.isError && (
-          <div className="p-8 text-center text-amber-200"><AlertCircle className="mx-auto mb-2" /> Veriler alınamadı. Biraz sonra tekrar deneyin.</div>
+          <div className="p-8 text-center text-warn-200"><AlertCircle className="mx-auto mb-2" /> Veriler alınamadı. Biraz sonra tekrar deneyin.</div>
         )}
         {quotesQuery.isSuccess && quotes.length === 0 && (
           <div className="p-8 text-center text-slate-400">{search ? 'Aramanızla eşleşen sonuç yok.' : 'Bu borsa için şu anda veri alınamadı.'}</div>
@@ -86,6 +90,7 @@ export function MarketsPage() {
                   <th className="px-4 py-3 text-right">Değişim</th>
                   <th className="px-4 py-3 text-right">Gün Aralığı</th>
                   <th className="px-4 py-3 text-right">Hacim</th>
+                  <th className="px-4 py-3 text-right">İşlem</th>
                 </tr>
               </thead>
               <tbody>
@@ -94,9 +99,18 @@ export function MarketsPage() {
                     <td className="px-4 py-3 font-black text-white">{quote.symbol}</td>
                     <td className="px-4 py-3 text-slate-300">{quote.name}</td>
                     <td className="px-4 py-3 text-right font-bold text-white">{formatQuotePrice(quote.price, quote.currency)}</td>
-                    <td className={`px-4 py-3 text-right font-bold ${quote.changePercent >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>{formatChange(quote.changePercent)}</td>
+                    <td className={`px-4 py-3 text-right font-bold ${quote.changePercent >= 0 ? 'text-accent' : 'text-danger'}`}>{formatChange(quote.changePercent)}</td>
                     <td className="px-4 py-3 text-right text-sm text-slate-400">{formatQuotePrice(quote.low, quote.currency)} – {formatQuotePrice(quote.high, quote.currency)}</td>
                     <td className="px-4 py-3 text-right text-slate-300">{formatVolume(quote.volume)}</td>
+                    <td className="px-4 py-3 text-right">
+                      {exchange?.supportsTrading && (
+                        <button
+                          disabled={quote.priceUsdt <= 0}
+                          onClick={() => setTradeTarget(quote)}
+                          className="min-h-[36px] whitespace-nowrap rounded-lg bg-accent/15 px-3 text-sm font-black text-accent hover:bg-accent/25 disabled:cursor-not-allowed disabled:opacity-40"
+                        >Al / Sat</button>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -104,9 +118,102 @@ export function MarketsPage() {
           </div>
         )}
         {exchange && !exchange.supportsTrading && (
-          <p className="border-t border-line p-3 text-xs text-slate-400">Bu borsada yalnızca fiyat takibi yapılır; alım-satım şu an yalnızca kripto için açıktır.</p>
+          <p className="border-t border-line p-3 text-xs text-slate-400">Bu borsada yalnızca fiyat takibi yapılır.</p>
         )}
       </section>
+
+      {tradeTarget && (
+        <TradeDialog
+          quote={tradeTarget}
+          held={assets.find((asset) => asset.symbol === tradeTarget.tradingSymbol)?.amount ?? 0}
+          onClose={() => setTradeTarget(null)}
+          setNotice={setNotice}
+        />
+      )}
+    </div>
+  );
+}
+
+function TradeDialog({ quote, held, onClose, setNotice }: { quote: StockQuoteDto; held: number; onClose: () => void; setNotice: (notice: Notice) => void }) {
+  const queryClient = useQueryClient();
+  const [mode, setMode] = useState<TradeMode>('buy');
+  const [amount, setAmount] = useState('');
+  const wholeOnly = !quote.tradingSymbol.endsWith('USDT');
+  const quantity = Number(amount);
+  const valid = isValidQuantity(quantity, wholeOnly);
+  const estimate = estimateTrade(mode, valid ? quantity : 0, quote.priceUsdt);
+
+  const trade = useMutation({
+    mutationFn: () => executeTrade(mode, { symbol: quote.tradingSymbol, amount: quantity, requestedPrice: quote.priceUsdt }),
+    onSuccess: async (result) => {
+      setNotice({ type: result.isSuccess ? 'success' : 'error', message: result.message });
+      if (result.isSuccess) {
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ['wallet'] }),
+          queryClient.invalidateQueries({ queryKey: ['transactions'] }),
+          queryClient.invalidateQueries({ queryKey: ['portfolio-summary'] }),
+          queryClient.invalidateQueries({ queryKey: ['portfolio-history'] })
+        ]);
+        onClose();
+      }
+    },
+    onError: (error) => setNotice({ type: 'error', message: error instanceof Error ? error.message : 'İşlem başarısız oldu.' })
+  });
+
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label={`${displaySymbol(quote.symbol)} işlemi`}>
+      <div className="w-full max-w-md rounded-2xl border border-line bg-panel p-6 shadow-2xl">
+        <div className="mb-4 flex items-start justify-between">
+          <div>
+            <h2 className="text-xl font-black text-white">{displaySymbol(quote.symbol)}</h2>
+            <p className="text-sm text-slate-400">{quote.name}</p>
+          </div>
+          <button onClick={onClose} aria-label="Kapat" className="grid min-h-[40px] min-w-[40px] place-items-center rounded-xl border border-line hover:bg-white/10"><X size={20} /></button>
+        </div>
+
+        <div className="mb-4 grid grid-cols-2 gap-2">
+          {(['buy', 'sell'] as const).map((value) => (
+            <button key={value} onClick={() => setMode(value)} className={`min-h-[44px] rounded-xl font-black ${mode === value ? (value === 'buy' ? 'bg-accent text-ink' : 'bg-danger-600 text-white') : 'border border-line text-slate-300'}`}>
+              {value === 'buy' ? 'Al' : 'Sat'}
+            </button>
+          ))}
+        </div>
+
+        <dl className="mb-4 space-y-1 text-sm">
+          <div className="flex justify-between"><dt className="text-slate-400">Güncel fiyat</dt><dd className="font-bold text-white">{formatQuotePrice(quote.price, quote.currency)}</dd></div>
+          <div className="flex justify-between"><dt className="text-slate-400">USDT karşılığı</dt><dd className="font-bold text-white">{quote.priceUsdt.toFixed(4)} USDT</dd></div>
+          <div className="flex justify-between"><dt className="text-slate-400">Portföyünüzde</dt><dd className="font-bold text-white">{held} adet</dd></div>
+        </dl>
+
+        <label className="block">
+          <span className="mb-1 block text-sm font-bold uppercase tracking-wider text-slate-400">Adet</span>
+          <input
+            type="number"
+            min="0"
+            step={wholeOnly ? 1 : 'any'}
+            value={amount}
+            onChange={(event) => setAmount(event.target.value)}
+            aria-label="Adet"
+            className="min-h-[48px] w-full rounded-xl border border-line bg-panelSoft px-4 text-lg font-bold text-white outline-none focus:border-accent"
+          />
+        </label>
+        {wholeOnly && <p className="mt-1 text-xs text-slate-400">Hisseler yalnızca tam adet olarak alınıp satılır.</p>}
+
+        <dl className="mt-4 space-y-1 border-t border-line pt-4 text-sm">
+          <div className="flex justify-between"><dt className="text-slate-400">Tutar</dt><dd className="text-white">{estimate.gross.toFixed(2)} USDT</dd></div>
+          <div className="flex justify-between"><dt className="text-slate-400">Komisyon (%0,1)</dt><dd className="text-white">{estimate.fee.toFixed(2)} USDT</dd></div>
+          <div className="flex justify-between text-base font-black"><dt className="text-slate-300">{mode === 'buy' ? 'Toplam ödenecek' : 'Toplam alacak'}</dt><dd className="text-white">{estimate.total.toFixed(2)} USDT</dd></div>
+        </dl>
+
+        <button
+          disabled={!valid || trade.isPending || (mode === 'sell' && quantity > held)}
+          onClick={() => trade.mutate()}
+          className={`mt-5 min-h-[52px] w-full rounded-2xl text-lg font-black disabled:cursor-not-allowed disabled:opacity-50 ${mode === 'buy' ? 'bg-accent text-ink' : 'bg-danger-600 text-white'}`}
+        >
+          {trade.isPending ? 'Gönderiliyor…' : mode === 'buy' ? 'Satın Al' : 'Sat'}
+        </button>
+        <p className="mt-3 text-xs text-slate-400">Bu bir demo hesaptır; işlemler sanal USDT bakiyenizle yapılır. Fiyat gecikmeli olabilir ve piyasa kapalıyken son fiyat kullanılır.</p>
+      </div>
     </div>
   );
 }

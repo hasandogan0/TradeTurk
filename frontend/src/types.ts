@@ -48,6 +48,7 @@ export type AssetDto = {
   symbol: string;
   amount: number;
   averageCost: number;
+  currentPrice?: number;
 };
 
 export type TransactionDto = {
@@ -149,7 +150,9 @@ export type StockQuoteDto = {
   symbol: string;
   name: string;
   currency: string;
+  tradingSymbol: string;
   price: number;
+  priceUsdt: number;
   changePercent: number;
   high: number;
   low: number;

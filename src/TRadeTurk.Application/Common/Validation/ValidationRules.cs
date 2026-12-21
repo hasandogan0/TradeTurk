@@ -25,6 +25,13 @@ public static class ValidationRules
             .Must(symbol => MarketSymbols.IsSupported(symbol ?? string.Empty)).WithMessage("Desteklenmeyen market sembolu.");
     }
 
+    public static IRuleBuilderOptions<T, string> TradableMarketSymbol<T>(this IRuleBuilder<T, string> rule)
+    {
+        return rule
+            .NotEmpty().WithMessage("Sembol bos olamaz.")
+            .Must(symbol => TradableSymbols.IsTradable(symbol)).WithMessage("Desteklenmeyen market sembolu.");
+    }
+
     public static IRuleBuilderOptions<T, string> ValidFullName<T>(this IRuleBuilder<T, string> rule)
     {
         return rule

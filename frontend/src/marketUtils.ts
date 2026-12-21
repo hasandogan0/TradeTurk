@@ -50,3 +50,24 @@ export function formatVolume(value: number): string {
   if (value >= 1_000) return `${(value / 1_000).toFixed(1)} B`;
   return String(Math.round(value));
 }
+
+export const COMMISSION_RATE = 0.001;
+
+export type TradeEstimate = { gross: number; fee: number; total: number };
+
+/** Estimated USDT cost (buy) or proceeds (sell) of a market trade, including the 0.1% commission. */
+export function estimateTrade(mode: 'buy' | 'sell', quantity: number, priceUsdt: number): TradeEstimate {
+  const gross = quantity * priceUsdt;
+  const fee = gross * COMMISSION_RATE;
+  return { gross, fee, total: mode === 'buy' ? gross + fee : gross - fee };
+}
+
+/** Stocks can only be traded in whole shares; crypto allows fractions. */
+export function isValidQuantity(value: number, wholeUnitsOnly: boolean): boolean {
+  if (!Number.isFinite(value) || value <= 0) return false;
+  return !wholeUnitsOnly || Number.isInteger(value);
+}
+
+export function displaySymbol(symbol: string): string {
+  return symbol.replace(/\.IS$/, '').replace(/USDT$/, '');
+}

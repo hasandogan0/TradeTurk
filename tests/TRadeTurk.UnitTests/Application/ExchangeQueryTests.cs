@@ -43,10 +43,9 @@ public class ExchangeCatalogTests
     }
 
     [Fact]
-    public void OnlyCrypto_ShouldSupportTrading()
+    public void EveryExchangeShouldSupportTrading()
     {
-        ExchangeCatalog.All.Where(e => e.SupportsTrading).Select(e => e.Code)
-            .Should().Equal(ExchangeCatalog.Crypto);
+        ExchangeCatalog.All.Should().OnlyContain(e => e.SupportsTrading);
     }
 }
 
@@ -66,8 +65,9 @@ public class GetExchangeQuotesQueryHandlerTests
 {
     private readonly Mock<IStockMarketDataService> _stocks = new();
     private readonly Mock<IMarketDataService> _crypto = new();
+    private readonly Mock<IFxRateService> _fx = new();
 
-    private GetExchangeQuotesQueryHandler CreateHandler() => new(_stocks.Object, _crypto.Object);
+    private GetExchangeQuotesQueryHandler CreateHandler() => new(_stocks.Object, _crypto.Object, _fx.Object);
 
     [Fact]
     public async Task Handle_WhenExchangeUnknown_ShouldThrowDomainException()
@@ -108,5 +108,64 @@ public class GetExchangeQuotesQueryHandlerTests
         result.ChangePercent.Should().Be(2.5m);
         result.High.Should().Be(51000m);
         _stocks.VerifyNoOtherCalls();
+    }
+}
+
+public class GetExchangeQuotesQueryHandlerStockTests
+{
+    private readonly Mock<IStockMarketDataService> _stocks = new();
+    private readonly Mock<IMarketDataService> _crypto = new();
+    private readonly Mock<IFxRateService> _fx = new();
+
+    private GetExchangeQuotesQueryHandler CreateHandler() => new(_stocks.Object, _crypto.Object, _fx.Object);
+
+    [Fact]
+    public async Task Handle_ForBist_ShouldAddTradingSymbolAndUsdtPrice()
+    {
+        _stocks.Setup(s => s.GetQuotesAsync(It.IsAny<ExchangeDefinition>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<StockQuoteDto> { new() { Symbol = "THYAO", Price = 340m } });
+        _fx.Setup(f => f.GetUsdtPerUnitAsync("TRY", It.IsAny<CancellationToken>())).ReturnsAsync(0.02m);
+
+        var quote = (await CreateHandler().Handle(new GetExchangeQuotesQuery("BIST"), CancellationToken.None)).Single();
+
+        quote.TradingSymbol.Should().Be("THYAO.IS");
+        quote.PriceUsdt.Should().Be(6.8m);
+    }
+
+    [Fact]
+    public async Task Handle_WhenRateIsUnavailable_ShouldReturnZeroUsdtPrice()
+    {
+        _stocks.Setup(s => s.GetQuotesAsync(It.IsAny<ExchangeDefinition>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<StockQuoteDto> { new() { Symbol = "THYAO", Price = 340m } });
+        _fx.Setup(f => f.GetUsdtPerUnitAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(0m);
+
+        var quote = (await CreateHandler().Handle(new GetExchangeQuotesQuery("BIST"), CancellationToken.None)).Single();
+
+        quote.PriceUsdt.Should().Be(0m);
+    }
+
+    [Fact]
+    public async Task Handle_WhenNoQuotes_ShouldNotAskForExchangeRate()
+    {
+        _stocks.Setup(s => s.GetQuotesAsync(It.IsAny<ExchangeDefinition>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<StockQuoteDto>());
+
+        var result = await CreateHandler().Handle(new GetExchangeQuotesQuery("NASDAQ"), CancellationToken.None);
+
+        result.Should().BeEmpty();
+        _fx.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task Handle_ForNasdaq_ShouldUseSymbolAsTradingSymbolWithOneToOneRate()
+    {
+        _stocks.Setup(s => s.GetQuotesAsync(It.IsAny<ExchangeDefinition>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<StockQuoteDto> { new() { Symbol = "AAPL", Price = 200m } });
+        _fx.Setup(f => f.GetUsdtPerUnitAsync("USD", It.IsAny<CancellationToken>())).ReturnsAsync(1m);
+
+        var quote = (await CreateHandler().Handle(new GetExchangeQuotesQuery("NASDAQ"), CancellationToken.None)).Single();
+
+        quote.TradingSymbol.Should().Be("AAPL");
+        quote.PriceUsdt.Should().Be(200m);
     }
 }

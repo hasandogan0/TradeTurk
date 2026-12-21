@@ -46,7 +46,8 @@ public class GetMyWalletQueryHandler : IRequestHandler<GetMyWalletQuery, WalletD
                 WalletId = asset.WalletId,
                 Symbol = asset.Symbol,
                 Amount = asset.Amount,
-                AverageCost = asset.AverageCost
+                AverageCost = asset.AverageCost,
+                CurrentPrice = price
             });
         }
 

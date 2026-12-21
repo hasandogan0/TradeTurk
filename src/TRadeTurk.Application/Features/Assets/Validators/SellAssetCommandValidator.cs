@@ -1,4 +1,5 @@
 using FluentValidation;
+using TRadeTurk.Application.Common;
 using TRadeTurk.Application.Common.Validation;
 using TRadeTurk.Application.Features.Assets.Commands;
 using TRadeTurk.Application.Features.Orders.Validators;
@@ -9,7 +10,11 @@ public class SellAssetCommandValidator : AbstractValidator<SellAssetCommand>
 {
     public SellAssetCommandValidator()
     {
-        RuleFor(x => x.Symbol).SupportedMarketSymbol();
+        RuleFor(x => x.Symbol).TradableMarketSymbol();
+
+        RuleFor(x => x.Amount)
+            .Must(amount => amount == decimal.Truncate(amount)).WithMessage("Hisse senetleri yalnizca tam adet olarak alinip satilabilir.")
+            .When(x => TradableSymbols.IsStock(x.Symbol));
 
         RuleFor(x => x.Amount)
             .GreaterThan(0).WithMessage("Miktar 0'dan buyuk olmalidir.")

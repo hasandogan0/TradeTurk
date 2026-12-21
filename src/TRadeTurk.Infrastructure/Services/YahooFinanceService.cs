@@ -7,7 +7,7 @@ using TRadeTurk.Application.DTOs;
 
 namespace TRadeTurk.Infrastructure.Services;
 
-public class YahooFinanceService : IStockMarketDataService
+public class YahooFinanceService : IStockMarketDataService, IFxRateService
 {
     private static readonly TimeSpan CacheDuration = TimeSpan.FromSeconds(30);
     private const int MaxParallelRequests = 8;
@@ -54,6 +54,52 @@ public class YahooFinanceService : IStockMarketDataService
         }
 
         return quotes;
+    }
+
+    public async Task<StockQuoteDto?> GetQuoteAsync(ExchangeDefinition exchange, string symbol, CancellationToken cancellationToken = default)
+    {
+        var cacheKey = $"Stocks_Quote_{exchange.Code}_{symbol}";
+        var cached = await _cache.GetAsync<StockQuoteDto>(cacheKey, cancellationToken);
+        if (cached is { Price: > 0 })
+        {
+            return cached;
+        }
+
+        var quote = await FetchQuoteAsync(exchange, symbol, cancellationToken);
+        if (quote is not null)
+        {
+            await _cache.SetAsync(cacheKey, quote, TimeSpan.FromSeconds(15), cancellationToken);
+        }
+
+        return quote;
+    }
+
+    public async Task<decimal> GetUsdtPerUnitAsync(string currency, CancellationToken cancellationToken = default)
+    {
+        var code = currency.Trim().ToUpperInvariant();
+        if (code is "USD" or "USDT") return 1m;
+
+        var cacheKey = $"Fx_UsdtPer_{code}";
+        var cached = await _cache.GetAsync<decimal>(cacheKey, cancellationToken);
+        if (cached > 0) return cached;
+
+        try
+        {
+            using var response = await _httpClient.GetAsync($"v8/finance/chart/{Uri.EscapeDataString(code + "=X")}?range=1d&interval=1d", cancellationToken);
+            if (!response.IsSuccessStatusCode) return 0m;
+
+            var quote = ParseQuote(await response.Content.ReadAsStringAsync(cancellationToken), code, code);
+            if (quote is null || quote.Price <= 0) return 0m;
+
+            var rate = 1m / quote.Price;
+            await _cache.SetAsync(cacheKey, rate, TimeSpan.FromMinutes(5), cancellationToken);
+            return rate;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException && !cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogWarning(ex, "FX rate request for {Currency} failed", code);
+            return 0m;
+        }
     }
 
     private async Task<StockQuoteDto?> FetchQuoteAsync(ExchangeDefinition exchange, string symbol, CancellationToken cancellationToken)
