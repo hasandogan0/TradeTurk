@@ -38,6 +38,7 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
             services.RemoveAll<IHostedService>();
             services.RemoveAll<IPriceProviderContext>();
             services.RemoveAll<IMarketDataService>();
+            services.RemoveAll<IStockMarketDataService>();
             services.RemoveAll<ICacheService>();
             services.AddSingleton<ICacheService>(sp => sp.GetRequiredService<InMemoryCacheService>());
 
@@ -48,6 +49,7 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
 
             services.AddScoped<IPriceProviderContext, FixedPriceProviderContext>();
             services.AddScoped<IMarketDataService, FixedMarketDataService>();
+            services.AddScoped<IStockMarketDataService, FixedStockMarketDataService>();
 
             using var scope = services.BuildServiceProvider().CreateScope();
             var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
@@ -90,6 +92,24 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
                 "ETHUSDT" => 3000m,
                 _ => 100m
             });
+        }
+    }
+
+    private sealed class FixedStockMarketDataService : IStockMarketDataService
+    {
+        public Task<IReadOnlyCollection<TRadeTurk.Application.DTOs.StockQuoteDto>> GetQuotesAsync(TRadeTurk.Application.Common.ExchangeDefinition exchange, CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult<IReadOnlyCollection<TRadeTurk.Application.DTOs.StockQuoteDto>>(exchange.Symbols.Select(symbol => new TRadeTurk.Application.DTOs.StockQuoteDto
+            {
+                Symbol = symbol,
+                Name = symbol + " Inc.",
+                Currency = exchange.Currency,
+                Price = 100m,
+                ChangePercent = 1.5m,
+                High = 105m,
+                Low = 95m,
+                Volume = 1000m
+            }).ToArray());
         }
     }
 

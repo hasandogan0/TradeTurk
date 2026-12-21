@@ -1,5 +1,5 @@
 export type TradeMode = 'buy' | 'sell';
-export type Page = 'dashboard' | 'wallet' | 'transactions' | 'settings';
+export type Page = 'dashboard' | 'markets' | 'wallet' | 'transactions' | 'settings';
 
 export type PriceState = {
   symbol: string;
@@ -134,4 +134,25 @@ export type PortfolioHistoryPointDto = {
   availableUSDT: number;
   assetValue: number;
   totalPnL: number;
+};
+
+export type ExchangeDto = {
+  code: string;
+  name: string;
+  country: string;
+  currency: string;
+  symbolCount: number;
+  supportsTrading: boolean;
+};
+
+export type StockQuoteDto = {
+  symbol: string;
+  name: string;
+  currency: string;
+  price: number;
+  changePercent: number;
+  high: number;
+  low: number;
+  volume: number;
+  retrievedAtUtc: string;
 };

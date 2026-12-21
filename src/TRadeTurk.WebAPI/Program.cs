@@ -163,6 +163,12 @@ builder.Services.AddStackExchangeRedisCache(options =>
 });
 builder.Services.AddSingleton<ICacheService, RedisCacheService>();
 builder.Services.AddHttpClient<BinanceService>();
+builder.Services.AddHttpClient<IStockMarketDataService, YahooFinanceService>(client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["YahooFinance:BaseUrl"] ?? "https://query1.finance.yahoo.com/");
+    client.Timeout = TimeSpan.FromSeconds(10);
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (compatible; TradeTurk)");
+});
 builder.Services.AddScoped<IBinancePriceService, BinanceProxyService>();
 builder.Services.AddScoped<IMarketDataService, BinanceProxyService>();
 builder.Services.AddScoped<IPriceProviderStrategy, BinancePriceProviderStrategy>();

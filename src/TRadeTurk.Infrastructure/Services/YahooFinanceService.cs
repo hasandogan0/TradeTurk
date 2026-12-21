@@ -1,0 +1,130 @@
+using System.Globalization;
+using System.Text.Json;
+using Microsoft.Extensions.Logging;
+using TRadeTurk.Application.Common;
+using TRadeTurk.Application.Common.Interfaces;
+using TRadeTurk.Application.DTOs;
+
+namespace TRadeTurk.Infrastructure.Services;
+
+public class YahooFinanceService : IStockMarketDataService
+{
+    private static readonly TimeSpan CacheDuration = TimeSpan.FromSeconds(30);
+    private const int MaxParallelRequests = 8;
+
+    private readonly HttpClient _httpClient;
+    private readonly ICacheService _cache;
+    private readonly ILogger<YahooFinanceService> _logger;
+
+    public YahooFinanceService(HttpClient httpClient, ICacheService cache, ILogger<YahooFinanceService> logger)
+    {
+        _httpClient = httpClient;
+        _cache = cache;
+        _logger = logger;
+    }
+
+    public async Task<IReadOnlyCollection<StockQuoteDto>> GetQuotesAsync(ExchangeDefinition exchange, CancellationToken cancellationToken = default)
+    {
+        var cacheKey = $"Stocks_Quotes_{exchange.Code}";
+        var cached = await _cache.GetAsync<List<StockQuoteDto>>(cacheKey, cancellationToken);
+        if (cached is { Count: > 0 })
+        {
+            return cached;
+        }
+
+        using var gate = new SemaphoreSlim(MaxParallelRequests);
+        var tasks = exchange.Symbols.Select(async symbol =>
+        {
+            await gate.WaitAsync(cancellationToken);
+            try
+            {
+                return await FetchQuoteAsync(exchange, symbol, cancellationToken);
+            }
+            finally
+            {
+                gate.Release();
+            }
+        });
+
+        var quotes = (await Task.WhenAll(tasks)).Where(q => q is not null).Select(q => q!).ToList();
+
+        if (quotes.Count > 0)
+        {
+            await _cache.SetAsync(cacheKey, quotes, CacheDuration, cancellationToken);
+        }
+
+        return quotes;
+    }
+
+    private async Task<StockQuoteDto?> FetchQuoteAsync(ExchangeDefinition exchange, string symbol, CancellationToken cancellationToken)
+    {
+        var providerSymbol = exchange.ToProviderSymbol(symbol);
+        try
+        {
+            using var response = await _httpClient.GetAsync(
+                $"v8/finance/chart/{Uri.EscapeDataString(providerSymbol)}?range=1d&interval=1d", cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                _logger.LogWarning("Quote request for {Symbol} returned {Status}", providerSymbol, (int)response.StatusCode);
+                return null;
+            }
+
+            var json = await response.Content.ReadAsStringAsync(cancellationToken);
+            return ParseQuote(json, symbol, exchange.Currency);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException && !cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogWarning(ex, "Quote request for {Symbol} failed", providerSymbol);
+            return null;
+        }
+    }
+
+    public static StockQuoteDto? ParseQuote(string json, string symbol, string fallbackCurrency)
+    {
+        using var document = JsonDocument.Parse(json);
+        if (!document.RootElement.TryGetProperty("chart", out var chart)
+            || !chart.TryGetProperty("result", out var result)
+            || result.ValueKind != JsonValueKind.Array
+            || result.GetArrayLength() == 0
+            || !result[0].TryGetProperty("meta", out var meta))
+        {
+            return null;
+        }
+
+        var price = ReadDecimal(meta, "regularMarketPrice");
+        if (price is null or <= 0)
+        {
+            return null;
+        }
+
+        var previousClose = ReadDecimal(meta, "chartPreviousClose") ?? ReadDecimal(meta, "previousClose");
+        var change = previousClose is > 0 ? (price.Value - previousClose.Value) / previousClose.Value * 100m : 0m;
+
+        return new StockQuoteDto
+        {
+            Symbol = symbol,
+            Name = ReadString(meta, "longName") ?? ReadString(meta, "shortName") ?? symbol,
+            Currency = ReadString(meta, "currency") ?? fallbackCurrency,
+            Price = price.Value,
+            ChangePercent = Math.Round(change, 2),
+            High = ReadDecimal(meta, "regularMarketDayHigh") ?? price.Value,
+            Low = ReadDecimal(meta, "regularMarketDayLow") ?? price.Value,
+            Volume = ReadDecimal(meta, "regularMarketVolume") ?? 0m,
+            RetrievedAtUtc = DateTime.UtcNow
+        };
+    }
+
+    private static decimal? ReadDecimal(JsonElement element, string name)
+    {
+        return element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number
+            ? Convert.ToDecimal(value.GetDouble(), CultureInfo.InvariantCulture)
+            : null;
+    }
+
+    private static string? ReadString(JsonElement element, string name)
+    {
+        return element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
+    }
+}

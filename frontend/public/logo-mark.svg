@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="TradeTurk">
+  <defs>
+    <linearGradient id="tt-tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#18243F"/>
+      <stop offset="1" stop-color="#070914"/>
+    </linearGradient>
+    <linearGradient id="tt-moon" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6CE9A6"/>
+      <stop offset="1" stop-color="#16A34A"/>
+    </linearGradient>
+    <mask id="tt-cut">
+      <rect width="64" height="64" fill="#fff"/>
+      <circle cx="38" cy="32" r="17" fill="#000"/>
+    </mask>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="url(#tt-tile)"/>
+  <rect x=".75" y=".75" width="62.5" height="62.5" rx="14.25" fill="none" stroke="#fff" stroke-opacity=".08" stroke-width="1.5"/>
+  <circle cx="30" cy="32" r="20" fill="url(#tt-moon)" mask="url(#tt-cut)"/>
+  <polyline points="27,45 34,37 39,41 46,28" fill="none" stroke="#34D399" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <polygon fill="#FBBF24" points="50,15 51.41,19.06 55.71,19.15 52.28,21.74 53.53,25.85 50,23.4 46.47,25.85 47.72,21.74 44.29,19.15 48.59,19.06"/>
+</svg>

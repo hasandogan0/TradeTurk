@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   CreditCard,
   History,
+  Globe2,
   LayoutDashboard,
   Loader2,
   LogOut,
@@ -25,6 +26,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { API_BASE_URL } from './config';
+import { MarketsPage } from './MarketsPage';
 import {
   changePassword,
   cancelOrder,
@@ -273,6 +275,7 @@ export function App() {
 
   const nav = [
     [LayoutDashboard, 'Dashboard', 'dashboard'],
+    [Globe2, 'Borsalar', 'markets'],
     [Wallet, 'Cüzdanım', 'wallet'],
     [History, 'Geçmiş', 'transactions'],
     [Settings, 'Ayarlar', 'settings']
@@ -440,13 +443,14 @@ export function App() {
               isMarketLoading={marketQuery.isLoading}
             />
           )}
+          {page === 'markets' && <MarketsPage />}
           {page === 'wallet' && <WalletPage isLoading={walletQuery.isLoading} isError={walletQuery.isError} wallet={walletQuery.data} prices={prices} />}
           {page === 'transactions' && <TransactionsPage isLoading={transactionsQuery.isLoading} transactions={transactionsQuery.data ?? []} />}
           {page === 'settings' && <SettingsPage user={meQuery.data} onSaved={(user) => queryClient.setQueryData(['me'], user)} setNotice={setNotice} />}
         </div>
       </main>
       
-      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-line bg-panel/95 p-2 backdrop-blur-xl lg:hidden safe-area-pb">
+      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-panel/95 p-2 backdrop-blur-xl lg:hidden safe-area-pb">
         {nav.map(([Icon, label, target]) => (
           <button key={target} onClick={() => setPage(target)} className={`flex min-h-[56px] flex-col items-center justify-center rounded-xl text-xs font-black transition-colors ${page === target ? 'bg-accent/15 text-accent' : 'text-slate-400 hover:bg-white/[0.04]'}`}>
             <Icon size={22} className="mb-1" />
