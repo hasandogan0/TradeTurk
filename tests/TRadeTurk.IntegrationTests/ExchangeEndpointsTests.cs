@@ -56,6 +56,40 @@ public class ExchangeEndpointsTests
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
+    [Fact]
+    public async Task HistoryEndpoint_ForBistSymbol_ShouldReturnPoints()
+    {
+        await using var factory = new TestWebApplicationFactory();
+        var client = factory.CreateClient();
+
+        var history = await client.GetFromJsonAsync<HistoryResponse>("/api/markets/exchanges/BIST/symbols/THYAO/history?range=1M");
+
+        history!.Symbol.Should().Be("THYAO");
+        history.Range.Should().Be("1M");
+        history.Points.Should().ContainSingle();
+    }
+
+    [Theory]
+    [InlineData("/api/markets/exchanges/XYZ/symbols/THYAO/history")]
+    [InlineData("/api/markets/exchanges/BIST/symbols/NOPE/history")]
+    [InlineData("/api/markets/exchanges/BIST/symbols/THYAO/history?range=99Y")]
+    public async Task HistoryEndpoint_ForUnsupportedInput_ShouldReturnBadRequest(string url)
+    {
+        await using var factory = new TestWebApplicationFactory();
+        var client = factory.CreateClient();
+
+        var response = await client.GetAsync(url);
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    private sealed class HistoryResponse
+    {
+        public string Symbol { get; set; } = string.Empty;
+        public string Range { get; set; } = string.Empty;
+        public List<object> Points { get; set; } = new();
+    }
+
     private sealed class ExchangeResponse
     {
         public string Code { get; set; } = string.Empty;

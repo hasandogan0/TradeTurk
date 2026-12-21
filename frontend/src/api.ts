@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { z } from 'zod';
 import { API_BASE_URL } from './config';
-import type { AuthResultDto, ExchangeDto, MarketTickerDto, OrderDto, OrderResultDto, PortfolioHistoryPointDto, PortfolioSummaryDto, StockQuoteDto, TradeMode, TradeResultDto, TransactionDto, UserDto, WalletDto } from './types';
+import type { AuthResultDto, ExchangeDto, MarketTickerDto, OrderDto, OrderResultDto, PortfolioHistoryPointDto, PortfolioSummaryDto, StockHistoryDto, StockHistoryRange, StockQuoteDto, TradeMode, TradeResultDto, TransactionDto, UserDto, WalletDto } from './types';
 
 /** Instant trades are rejected by the API when the executed price moves more than this from the quoted price. */
 export const DEFAULT_MAX_SLIPPAGE_PERCENT = 2;
@@ -245,5 +245,10 @@ export async function getExchanges(): Promise<ExchangeDto[]> {
 
 export async function getExchangeQuotes(code: string): Promise<StockQuoteDto[]> {
   const response = await api.get<StockQuoteDto[]>(`/api/markets/exchanges/${encodeURIComponent(code)}/quotes`);
+  return response.data;
+}
+
+export async function getStockHistory(code: string, symbol: string, range: StockHistoryRange): Promise<StockHistoryDto> {
+  const response = await api.get<StockHistoryDto>(`/api/markets/exchanges/${encodeURIComponent(code)}/symbols/${encodeURIComponent(symbol)}/history`, { params: { range } });
   return response.data;
 }

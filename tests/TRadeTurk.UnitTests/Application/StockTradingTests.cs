@@ -114,7 +114,7 @@ public class StockTradeHandlerTests
         var wallet = new Wallet(userId, 1000m);
         var assets = new InMemoryRepository<Asset>();
         var price = new Mock<IPriceProviderContext>();
-        price.Setup(p => p.GetCurrentPriceAsync("THYAO.IS", It.IsAny<CancellationToken>())).ReturnsAsync(7m);
+        price.Setup(p => p.GetMarketTradePriceAsync("THYAO.IS", It.IsAny<CancellationToken>())).ReturnsAsync(7m);
         var user = new Mock<ICurrentUserContext>();
         user.SetupGet(u => u.UserId).Returns(userId);
         var handler = new BuyAssetCommandHandler(new InMemoryRepository<Wallet>(wallet), assets, new InMemoryRepository<Transaction>(),
@@ -134,7 +134,7 @@ public class StockTradeHandlerTests
         var userId = Guid.NewGuid();
         var wallet = new Wallet(userId, 1000m);
         var price = new Mock<IPriceProviderContext>();
-        price.Setup(p => p.GetCurrentPriceAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(0m);
+        price.Setup(p => p.GetMarketTradePriceAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(0m);
         var user = new Mock<ICurrentUserContext>();
         user.SetupGet(u => u.UserId).Returns(userId);
         var handler = new BuyAssetCommandHandler(new InMemoryRepository<Wallet>(wallet), new InMemoryRepository<Asset>(), new InMemoryRepository<Transaction>(),
@@ -162,6 +162,18 @@ public class StockPriceProviderContextTests
 
         (await Create().GetCurrentPriceAsync("BTCUSDT")).Should().Be(50000m);
         _stocks.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task GetMarketTradePriceAsync_ShouldDelegateCryptoAndConvertStocks()
+    {
+        _crypto.Setup(c => c.GetMarketTradePriceAsync("BTCUSDT", It.IsAny<CancellationToken>())).ReturnsAsync(50000m);
+        _stocks.Setup(s => s.GetQuoteAsync(It.IsAny<ExchangeDefinition>(), "THYAO", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new StockQuoteDto { Symbol = "THYAO", Price = 340m });
+        _fx.Setup(f => f.GetUsdtPerUnitAsync("TRY", It.IsAny<CancellationToken>())).ReturnsAsync(0.02m);
+
+        (await Create().GetMarketTradePriceAsync("BTCUSDT")).Should().Be(50000m);
+        (await Create().GetMarketTradePriceAsync("THYAO.IS")).Should().Be(6.8m);
     }
 
     [Fact]

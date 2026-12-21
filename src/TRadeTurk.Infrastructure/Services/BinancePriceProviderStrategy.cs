@@ -17,4 +17,9 @@ public class BinancePriceProviderStrategy : IPriceProviderStrategy
     {
         return _binancePriceService.GetCurrentPriceAsync(symbol, cancellationToken);
     }
+
+    public Task<decimal> GetLivePriceAsync(string symbol, CancellationToken cancellationToken = default)
+    {
+        return _binancePriceService.GetLivePriceAsync(symbol, cancellationToken);
+    }
 }

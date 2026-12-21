@@ -146,6 +146,18 @@ export type ExchangeDto = {
   supportsTrading: boolean;
 };
 
+export type StockHistoryRange = '1D' | '1W' | '1M' | '6M' | '1Y' | '5Y';
+
+export type StockHistoryDto = {
+  symbol: string;
+  currency: string;
+  range: StockHistoryRange;
+  previousClose?: number | null;
+  fiftyTwoWeekHigh?: number | null;
+  fiftyTwoWeekLow?: number | null;
+  points: { timeUtc: string; close: number }[];
+};
+
 export type StockQuoteDto = {
   symbol: string;
   name: string;

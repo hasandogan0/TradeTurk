@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { displaySymbol, estimateTrade, filterQuotes, formatChange, formatQuotePrice, formatVolume, isValidQuantity, sortQuotes } from './marketUtils';
+import { displaySymbol, estimateTrade, filterQuotes, formatChange, formatQuotePrice, formatVolume, isValidQuantity, rangeChange, sortQuotes } from './marketUtils';
 import type { StockQuoteDto } from './types';
 
 const quote = (symbol: string, name: string, price: number, changePercent: number, volume: number): StockQuoteDto => ({
@@ -20,6 +20,14 @@ describe('filterQuotes', () => {
   it('matches symbol or company name case-insensitively', () => {
     expect(filterQuotes(sample, 'thy').map((q) => q.symbol)).toEqual(['THYAO']);
     expect(filterQuotes(sample, 'GARANTİ').map((q) => q.symbol)).toEqual(['GARAN']);
+  });
+
+  it('ignores accents and the Turkish dotted/dotless i', () => {
+    const quotes = [quote('ISCTR', 'Türkiye İş Bankası', 10, 0, 1), quote('BIMAS', 'BİM Mağazalar', 10, 0, 1)];
+    for (const term of ['isctr', 'ISCTR', 'ısctr', 'is bankasi', 'İŞ BANKASI']) {
+      expect(filterQuotes(quotes, term).map((q) => q.symbol)).toEqual(['ISCTR']);
+    }
+    expect(filterQuotes(quotes, 'bimas').map((q) => q.symbol)).toEqual(['BIMAS']);
   });
 
   it('returns nothing when no quote matches', () => {
@@ -83,6 +91,19 @@ describe('isValidQuantity', () => {
     expect(isValidQuantity(2.5, true)).toBe(false);
     expect(isValidQuantity(3, true)).toBe(true);
     expect(isValidQuantity(0.25, false)).toBe(true);
+  });
+});
+
+describe('rangeChange', () => {
+  const points = [{ timeUtc: '', close: 100 }, { timeUtc: '', close: 110 }];
+
+  it('uses the previous close for a day and the first point for longer ranges', () => {
+    expect(rangeChange({ symbol: 'A', currency: 'TRY', range: '1D', previousClose: 88, points })).toBeCloseTo(25);
+    expect(rangeChange({ symbol: 'A', currency: 'TRY', range: '1M', previousClose: 88, points })).toBeCloseTo(10);
+  });
+
+  it('is null without points', () => {
+    expect(rangeChange({ symbol: 'A', currency: 'TRY', range: '1D', points: [] })).toBeNull();
   });
 });
 

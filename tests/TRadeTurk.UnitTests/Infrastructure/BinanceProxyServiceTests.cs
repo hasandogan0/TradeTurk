@@ -53,6 +53,31 @@ public class BinanceProxyServiceTests
         handler.CallCount.Should().Be(2);
     }
 
+    [Fact]
+    public async Task GetLivePriceAsync_WhenBinanceFails_ShouldReturnZeroInsteadOfDemoOrOldPrice()
+    {
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var handler = new SequenceHttpMessageHandler(
+            new HttpRequestException("Binance unavailable"),
+            HttpResponseMessageFactory.OkPrice("BTCUSDT", "100.50"),
+            new HttpRequestException("Binance unavailable"));
+        var proxy = CreateProxy(cache, handler);
+
+        (await proxy.GetLivePriceAsync("BTCUSDT")).Should().Be(0m, "there is only a demo price");
+        (await proxy.GetLivePriceAsync("BTCUSDT")).Should().Be(100.50m);
+        cache.Remove("Binance_Price_BTCUSDT");
+        (await proxy.GetLivePriceAsync("BTCUSDT")).Should().Be(0m, "the last good price is no longer live");
+    }
+
+    [Fact]
+    public async Task GetCurrentPriceAsync_WhenBinanceFailsWithoutLastPrice_ShouldStillReturnDemoPriceForDisplay()
+    {
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var proxy = CreateProxy(cache, new SequenceHttpMessageHandler(new HttpRequestException("Binance unavailable")));
+
+        (await proxy.GetCurrentPriceAsync("BTCUSDT")).Should().BeGreaterThan(0m);
+    }
+
     private static BinanceProxyService CreateProxy(IMemoryCache cache, HttpMessageHandler handler)
     {
         var configuration = new ConfigurationBuilder()

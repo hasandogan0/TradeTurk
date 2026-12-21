@@ -27,6 +27,29 @@ public class StockPriceProviderContext : IPriceProviderContext
             return await _cryptoProvider.GetCurrentPriceAsync(symbol, cancellationToken);
         }
 
+        return await GetStockPriceAsync(exchange, baseSymbol, cancellationToken);
+    }
+
+    public async Task<decimal> GetLivePriceAsync(string symbol, CancellationToken cancellationToken = default)
+    {
+        if (!TradableSymbols.TryGetStock(symbol, out var exchange, out var baseSymbol))
+        {
+            return await _cryptoProvider.GetLivePriceAsync(symbol, cancellationToken);
+        }
+
+        // Stock quotes have no demo fallback: a failed request already yields 0.
+        return await GetStockPriceAsync(exchange, baseSymbol, cancellationToken);
+    }
+
+    public async Task<decimal> GetMarketTradePriceAsync(string symbol, CancellationToken cancellationToken = default)
+    {
+        return TradableSymbols.TryGetStock(symbol, out var exchange, out var baseSymbol)
+            ? await GetStockPriceAsync(exchange, baseSymbol, cancellationToken)
+            : await _cryptoProvider.GetMarketTradePriceAsync(symbol, cancellationToken);
+    }
+
+    private async Task<decimal> GetStockPriceAsync(ExchangeDefinition exchange, string baseSymbol, CancellationToken cancellationToken)
+    {
         var quote = await _stocks.GetQuoteAsync(exchange, baseSymbol, cancellationToken);
         if (quote is null || quote.Price <= 0) return 0m;
 

@@ -46,7 +46,8 @@ public class ProcessPendingOrdersCommandHandler : IRequestHandler<ProcessPending
         {
             if (!prices.TryGetValue(order.Symbol, out var currentPrice))
             {
-                currentPrice = await _priceProviderContext.GetCurrentPriceAsync(order.Symbol, cancellationToken);
+                // 0 when there is no live price: ShouldExecute then leaves the order pending until the next run.
+                currentPrice = await _priceProviderContext.GetLivePriceAsync(order.Symbol, cancellationToken);
                 prices[order.Symbol] = currentPrice;
             }
 

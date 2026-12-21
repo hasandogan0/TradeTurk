@@ -19,6 +19,7 @@ Binance çağrılarını koruyan **Proxy Pattern** ve fiyat kaynağını yapıla
 ## Strategy
 - `IPriceProviderStrategy` → `BinancePriceProviderStrategy` ("Binance") ve `MockPriceProviderStrategy` ("Mock").
 - `PriceProviderContext` aktif sağlayıcıyı `PriceProvider:Active` ayarından seçer; bulunamazsa Binance'e düşer.
+- Emirler ve Al / Sat yalnızca canlı fiyatla gerçekleşir. `PriceProvider:AllowDemoTrades` (varsayılan `false`, yalnızca `appsettings.Development.json`'da `true`) piyasa işlemlerinde demo fiyata izin verir; bekleyen emirlerde demo fiyat hiçbir ortamda kullanılmaz.
 - Mock sağlayıcı sabit fiyat verir (ör. BTC 65.000); bilinmeyen sembolde 100. Testler bu sayede gerçek Binance'e çıkmaz → [[Test altyapısı]].
 
 ## Kaynak

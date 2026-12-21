@@ -74,6 +74,42 @@ public class YahooFinanceService : IStockMarketDataService, IFxRateService
         return quote;
     }
 
+    public async Task<StockHistoryDto?> GetHistoryAsync(ExchangeDefinition exchange, string symbol, StockHistoryRange range, CancellationToken cancellationToken = default)
+    {
+        var cacheKey = $"Stocks_History_{exchange.Code}_{symbol}_{range.Code}";
+        var cached = await _cache.GetAsync<StockHistoryDto>(cacheKey, cancellationToken);
+        if (cached is { Points.Count: > 0 })
+        {
+            return cached;
+        }
+
+        var providerSymbol = exchange.ToProviderSymbol(symbol);
+        try
+        {
+            using var response = await _httpClient.GetAsync(
+                $"v8/finance/chart/{Uri.EscapeDataString(providerSymbol)}?range={range.ProviderRange}&interval={range.ProviderInterval}", cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                _logger.LogWarning("History request for {Symbol} returned {Status}", providerSymbol, (int)response.StatusCode);
+                return null;
+            }
+
+            var history = ParseHistory(await response.Content.ReadAsStringAsync(cancellationToken), symbol, exchange.Currency, range.Code);
+            if (history is not null)
+            {
+                var duration = range.Code == "1D" ? TimeSpan.FromMinutes(1) : TimeSpan.FromMinutes(10);
+                await _cache.SetAsync(cacheKey, history, duration, cancellationToken);
+            }
+
+            return history;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException && !cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogWarning(ex, "History request for {Symbol} failed", providerSymbol);
+            return null;
+        }
+    }
+
     public async Task<decimal> GetUsdtPerUnitAsync(string currency, CancellationToken cancellationToken = default)
     {
         var code = currency.Trim().ToUpperInvariant();
@@ -157,6 +193,53 @@ public class YahooFinanceService : IStockMarketDataService, IFxRateService
             Low = ReadDecimal(meta, "regularMarketDayLow") ?? price.Value,
             Volume = ReadDecimal(meta, "regularMarketVolume") ?? 0m,
             RetrievedAtUtc = DateTime.UtcNow
+        };
+    }
+
+    public static StockHistoryDto? ParseHistory(string json, string symbol, string fallbackCurrency, string range)
+    {
+        using var document = JsonDocument.Parse(json);
+        if (!document.RootElement.TryGetProperty("chart", out var chart)
+            || !chart.TryGetProperty("result", out var result)
+            || result.ValueKind != JsonValueKind.Array
+            || result.GetArrayLength() == 0
+            || !result[0].TryGetProperty("meta", out var meta)
+            || !result[0].TryGetProperty("timestamp", out var timestamps)
+            || timestamps.ValueKind != JsonValueKind.Array
+            || !result[0].TryGetProperty("indicators", out var indicators)
+            || !indicators.TryGetProperty("quote", out var quotes)
+            || quotes.ValueKind != JsonValueKind.Array
+            || quotes.GetArrayLength() == 0
+            || !quotes[0].TryGetProperty("close", out var closes)
+            || closes.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+
+        // The provider sends null for intervals without trades; those points are skipped.
+        var points = timestamps.EnumerateArray().Zip(closes.EnumerateArray())
+            .Where(pair => pair.First.ValueKind == JsonValueKind.Number && pair.Second.ValueKind == JsonValueKind.Number && pair.Second.GetDouble() > 0)
+            .Select(pair => new StockHistoryPointDto
+            {
+                TimeUtc = DateTimeOffset.FromUnixTimeSeconds(pair.First.GetInt64()).UtcDateTime,
+                Close = Math.Round(Convert.ToDecimal(pair.Second.GetDouble(), CultureInfo.InvariantCulture), 4)
+            })
+            .ToList();
+
+        if (points.Count == 0)
+        {
+            return null;
+        }
+
+        return new StockHistoryDto
+        {
+            Symbol = symbol,
+            Currency = ReadString(meta, "currency") ?? fallbackCurrency,
+            Range = range,
+            PreviousClose = ReadDecimal(meta, "chartPreviousClose") ?? ReadDecimal(meta, "previousClose"),
+            FiftyTwoWeekHigh = ReadDecimal(meta, "fiftyTwoWeekHigh"),
+            FiftyTwoWeekLow = ReadDecimal(meta, "fiftyTwoWeekLow"),
+            Points = points
         };
     }
 

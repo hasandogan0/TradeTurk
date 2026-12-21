@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, Globe2, Loader2, Search, X } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { executeTrade, getExchangeQuotes, getExchanges } from './api';
+import { StockDetail } from './StockDetail';
+import type { StockTarget } from './StockSearchResults';
 import type { AssetDto, StockQuoteDto, TradeMode } from './types';
 import { displaySymbol, estimateTrade, filterQuotes, formatChange, formatQuotePrice, formatVolume, isValidQuantity, sortQuotes, type QuoteSort } from './marketUtils';
 
@@ -14,11 +16,24 @@ const sortOptions: [QuoteSort, string][] = [
   ['volume', 'Hacim']
 ];
 
-export function MarketsPage({ assets, setNotice }: { assets: AssetDto[]; setNotice: (notice: Notice) => void }) {
+type Props = {
+  assets: AssetDto[];
+  setNotice: (notice: Notice) => void;
+  /** The company whose detail is open, or null for the list. */
+  detail: StockTarget | null;
+  setDetail: (target: StockTarget | null) => void;
+};
+
+export function MarketsPage({ assets, setNotice, detail, setDetail }: Props) {
   const [tradeTarget, setTradeTarget] = useState<StockQuoteDto | null>(null);
-  const [exchangeCode, setExchangeCode] = useState('BIST');
+  const [exchangeCode, setExchangeCode] = useState(detail?.exchange ?? 'BIST');
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<QuoteSort>('volume');
+
+  // Opening a company from the global search also switches to its exchange.
+  useEffect(() => {
+    if (detail) setExchangeCode(detail.exchange);
+  }, [detail]);
 
   const exchangesQuery = useQuery({ queryKey: ['exchanges'], queryFn: getExchanges, staleTime: 5 * 60_000 });
   const quotesQuery = useQuery({
@@ -30,11 +45,35 @@ export function MarketsPage({ assets, setNotice }: { assets: AssetDto[]; setNoti
   const exchange = exchangesQuery.data?.find((item) => item.code === exchangeCode);
   const quotes = sortQuotes(filterQuotes(quotesQuery.data ?? [], search), sort);
 
+  const assetFor = (quote: StockQuoteDto) => assets.find((asset) => asset.symbol === quote.tradingSymbol);
+  const detailQuote = detail && detail.exchange === exchangeCode ? quotesQuery.data?.find((item) => item.symbol === detail.symbol) : undefined;
+  const tradeDialog = tradeTarget && (
+    <TradeDialog quote={tradeTarget} held={assetFor(tradeTarget)?.amount ?? 0} onClose={() => setTradeTarget(null)} setNotice={setNotice} />
+  );
+
+  if (detail && detailQuote) {
+    return (
+      <>
+        <StockDetail
+          key={`${detail.exchange}-${detail.symbol}`}
+          exchangeCode={exchangeCode}
+          exchangeName={exchange?.name ?? exchangeCode}
+          quote={detailQuote}
+          asset={assetFor(detailQuote)}
+          canTrade={exchange?.supportsTrading ?? false}
+          onBack={() => setDetail(null)}
+          onTrade={() => setTradeTarget(detailQuote)}
+        />
+        {tradeDialog}
+      </>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <div>
         <h1 className="flex items-center gap-3 text-2xl font-black text-white"><Globe2 className="text-accent" /> Borsalar</h1>
-        <p className="mt-1 text-sm text-slate-400">Borsa seçin, şirketleri canlı fiyatlarıyla görün. Veriler 30 saniyede bir yenilenir; hisse verileri gecikmeli olabilir.</p>
+        <p className="mt-1 text-sm text-slate-400">Borsa seçin, şirketleri canlı fiyatlarıyla görün. Grafiği ve ayrıntıları için şirkete tıklayın. Veriler 30 saniyede bir yenilenir; hisse verileri gecikmeli olabilir.</p>
       </div>
 
       <div className="flex flex-wrap gap-3" role="tablist" aria-label="Borsalar">
@@ -43,7 +82,7 @@ export function MarketsPage({ assets, setNotice }: { assets: AssetDto[]; setNoti
             key={item.code}
             role="tab"
             aria-selected={item.code === exchangeCode}
-            onClick={() => { setExchangeCode(item.code); setSearch(''); }}
+            onClick={() => { setDetail(null); setExchangeCode(item.code); setSearch(''); }}
             className={`rounded-2xl border px-5 py-3 text-left transition ${item.code === exchangeCode ? 'border-accent bg-accent/15 text-accent' : 'border-line bg-panel text-slate-300 hover:bg-white/[0.06]'}`}
           >
             <div className="text-base font-black">{item.name}</div>
@@ -95,8 +134,8 @@ export function MarketsPage({ assets, setNotice }: { assets: AssetDto[]; setNoti
               </thead>
               <tbody>
                 {quotes.map((quote) => (
-                  <tr key={quote.symbol} className="border-t border-line/60 hover:bg-white/[0.03]">
-                    <td className="px-4 py-3 font-black text-white">{quote.symbol}</td>
+                  <tr key={quote.symbol} onClick={() => setDetail({ exchange: exchangeCode, symbol: quote.symbol })} className="cursor-pointer border-t border-line/60 hover:bg-white/[0.03]">
+                    <td className="px-4 py-3 font-black text-white"><button aria-label={`${displaySymbol(quote.symbol)} ayrıntıları`} className="underline-offset-4 hover:underline">{quote.symbol}</button></td>
                     <td className="px-4 py-3 text-slate-300">{quote.name}</td>
                     <td className="px-4 py-3 text-right font-bold text-white">{formatQuotePrice(quote.price, quote.currency)}</td>
                     <td className={`px-4 py-3 text-right font-bold ${quote.changePercent >= 0 ? 'text-accent' : 'text-danger'}`}>{formatChange(quote.changePercent)}</td>
@@ -106,7 +145,7 @@ export function MarketsPage({ assets, setNotice }: { assets: AssetDto[]; setNoti
                       {exchange?.supportsTrading && (
                         <button
                           disabled={quote.priceUsdt <= 0}
-                          onClick={() => setTradeTarget(quote)}
+                          onClick={(event) => { event.stopPropagation(); setTradeTarget(quote); }}
                           className="min-h-[36px] whitespace-nowrap rounded-lg bg-accent/15 px-3 text-sm font-black text-accent hover:bg-accent/25 disabled:cursor-not-allowed disabled:opacity-40"
                         >Al / Sat</button>
                       )}
@@ -122,14 +161,7 @@ export function MarketsPage({ assets, setNotice }: { assets: AssetDto[]; setNoti
         )}
       </section>
 
-      {tradeTarget && (
-        <TradeDialog
-          quote={tradeTarget}
-          held={assets.find((asset) => asset.symbol === tradeTarget.tradingSymbol)?.amount ?? 0}
-          onClose={() => setTradeTarget(null)}
-          setNotice={setNotice}
-        />
-      )}
+      {tradeDialog}
     </div>
   );
 }

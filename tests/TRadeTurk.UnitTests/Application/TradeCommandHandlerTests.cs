@@ -19,7 +19,7 @@ public class TradeCommandHandlerTests
         var assetRepository = new InMemoryRepository<Asset>();
         var transactionRepository = new InMemoryRepository<Transaction>();
         var priceProvider = new Mock<IPriceProviderContext>();
-        priceProvider.Setup(x => x.GetCurrentPriceAsync("BTCUSDT", It.IsAny<CancellationToken>()))
+        priceProvider.Setup(x => x.GetMarketTradePriceAsync("BTCUSDT", It.IsAny<CancellationToken>()))
             .ReturnsAsync(100m);
         var currentUser = new Mock<ICurrentUserContext>();
         currentUser.SetupGet(x => x.UserId).Returns(userId);
@@ -56,7 +56,7 @@ public class TradeCommandHandlerTests
         var userId = Guid.NewGuid();
         var walletRepository = new InMemoryRepository<Wallet>(new Wallet(userId, 1m));
         var priceProvider = new Mock<IPriceProviderContext>();
-        priceProvider.Setup(x => x.GetCurrentPriceAsync("BTCUSDT", It.IsAny<CancellationToken>()))
+        priceProvider.Setup(x => x.GetMarketTradePriceAsync("BTCUSDT", It.IsAny<CancellationToken>()))
             .ReturnsAsync(100m);
         var currentUser = new Mock<ICurrentUserContext>();
         currentUser.SetupGet(x => x.UserId).Returns(userId);
@@ -95,7 +95,7 @@ public class TradeCommandHandlerTests
 
         var transactionRepository = new InMemoryRepository<Transaction>();
         var priceProvider = new Mock<IPriceProviderContext>();
-        priceProvider.Setup(x => x.GetCurrentPriceAsync("ETHUSDT", It.IsAny<CancellationToken>()))
+        priceProvider.Setup(x => x.GetMarketTradePriceAsync("ETHUSDT", It.IsAny<CancellationToken>()))
             .ReturnsAsync(2000m);
         var currentUser = new Mock<ICurrentUserContext>();
         currentUser.SetupGet(x => x.UserId).Returns(userId);

@@ -51,7 +51,7 @@ public class BuyAssetCommandHandler : IRequestHandler<BuyAssetCommand, Transacti
             return new TransactionResultDto { IsSuccess = false, Message = "Cuzdan bulunamadi." };
         }
 
-        var actualPrice = await _priceProviderContext.GetCurrentPriceAsync(symbol, cancellationToken);
+        var actualPrice = await _priceProviderContext.GetMarketTradePriceAsync(symbol, cancellationToken);
         if (actualPrice <= 0)
         {
             return new TransactionResultDto { IsSuccess = false, Message = "Guncel fiyat alinamadi." };

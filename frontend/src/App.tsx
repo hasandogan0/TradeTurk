@@ -26,7 +26,9 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { API_BASE_URL } from './config';
+import { foldText } from './marketUtils';
 import { MarketsPage } from './MarketsPage';
+import { StockSearchResults, useStockSearch, type StockTarget } from './StockSearchResults';
 import {
   changePassword,
   cancelOrder,
@@ -87,6 +89,7 @@ export function App() {
   const [triggerPrice, setTriggerPrice] = useState('');
   const [historyRange, setHistoryRange] = useState('7D');
   const [search, setSearch] = useState('');
+  const [stockDetail, setStockDetail] = useState<StockTarget | null>(null);
   const [favorites, setFavorites] = useState<string[]>(['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT']);
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
@@ -193,16 +196,33 @@ export function App() {
   const assets = walletQuery.data?.assets ?? [];
   const portfolioValue = portfolioQuery.data?.totalPortfolioValue ?? walletQuery.data?.portfolioTotalValue ?? 0;
 
-  const visibleSymbols = useMemo(() => {
-    const query = search.trim().toUpperCase();
-    if (!query) return defaultSymbols;
-    return defaultSymbols.filter((symbol) => 
-      symbol.includes(query) || 
-      coinShort(symbol).includes(query) || 
-      'USDT'.includes(query) || 
-      coinName(symbol).toUpperCase().includes(query)
+  const matchingCoins = useMemo(() => {
+    const query = foldText(search.trim());
+    if (!query) return [];
+    return defaultSymbols.filter((symbol) =>
+      foldText(coinShort(symbol)).includes(query) ||
+      foldText(coinName(symbol)).includes(query) ||
+      foldText(symbol).startsWith(query)
     );
   }, [search]);
+  const stockSearch = useStockSearch(search);
+
+  function openPage(target: Page) {
+    setStockDetail(null);
+    setPage(target);
+  }
+
+  function openCoin(symbol: string) {
+    setSelectedSymbol(symbol);
+    setSearch('');
+    openPage('dashboard');
+  }
+
+  function openStock(target: StockTarget) {
+    setStockDetail(target);
+    setSearch('');
+    setPage('markets');
+  }
 
   const tradeMutation = useMutation({
     mutationFn: () => orderType === 'MARKET'
@@ -288,7 +308,7 @@ export function App() {
         <Brand />
         <nav className="mt-10 space-y-2">
           {nav.map(([Icon, label, target]) => (
-            <button key={target} onClick={() => setPage(target)} className={`flex w-full items-center gap-4 rounded-2xl px-5 py-4 text-left text-base font-bold transition-all duration-200 ${page === target ? 'bg-accent/15 text-accent shadow-xl shadow-accent/5' : 'text-slate-400 hover:bg-white/[0.06] hover:text-slate-200'}`}>
+            <button key={target} onClick={() => openPage(target)} className={`flex w-full items-center gap-4 rounded-2xl px-5 py-4 text-left text-base font-bold transition-all duration-200 ${page === target ? 'bg-accent/15 text-accent shadow-xl shadow-accent/5' : 'text-slate-400 hover:bg-white/[0.06] hover:text-slate-200'}`}>
               <Icon size={22} />
               <span>{label}</span>
             </button>
@@ -304,7 +324,7 @@ export function App() {
             <Brand />
             <nav className="mt-10 space-y-3">
               {nav.map(([Icon, label, target]) => (
-                <button key={target} onClick={() => { setPage(target); setMobileOpen(false); }} className={`flex w-full items-center gap-4 rounded-xl px-4 py-4 text-left text-lg font-bold transition-colors ${page === target ? 'bg-accent/15 text-accent' : 'text-slate-300 hover:bg-white/[0.06]'}`}>
+                <button key={target} onClick={() => { openPage(target); setMobileOpen(false); }} className={`flex w-full items-center gap-4 rounded-xl px-4 py-4 text-left text-lg font-bold transition-colors ${page === target ? 'bg-accent/15 text-accent' : 'text-slate-300 hover:bg-white/[0.06]'}`}>
                   <Icon size={24} /> {label}
                 </button>
               ))}
@@ -321,18 +341,18 @@ export function App() {
             <div className="relative flex min-w-0 flex-1 flex-col z-50">
               <div className="flex w-full items-center gap-3 rounded-2xl border border-line bg-white/[0.04] px-4 py-3 transition-colors focus-within:border-accent/50 focus-within:bg-white/[0.06] group">
                 <Search size={20} className="text-slate-500 group-focus-within:text-accent transition-colors" />
-                <input value={search} onChange={(event) => setSearch(event.target.value)} className="w-full bg-transparent text-base font-medium text-white outline-none placeholder:text-slate-500" placeholder="Sembol Ara: BTC, SOL..." />
+                <input value={search} onChange={(event) => setSearch(event.target.value)} className="w-full bg-transparent text-base font-medium text-white outline-none placeholder:text-slate-500" placeholder="Kripto veya hisse ara: BTC, THYAO..." aria-label="Kripto veya hisse ara" />
               </div>
               
               {search.trim().length > 0 && (
                 <div className="absolute left-0 right-0 top-full mt-2 rounded-2xl border border-line bg-panel shadow-2xl backdrop-blur-2xl animate-slideUp overflow-hidden max-h-[420px] overflow-y-auto">
-                  {visibleSymbols.length > 0 ? (
+                  {matchingCoins.length > 0 && (
                     <div className="p-2 space-y-1">
                       <div className="px-3 py-2 text-xs font-bold uppercase tracking-wider text-slate-500">Kripto Marketler</div>
-                      {visibleSymbols.map((symbol) => (
+                      {matchingCoins.map((symbol) => (
                         <button 
                           key={symbol} 
-                          onClick={() => { setSelectedSymbol(symbol); setSearch(''); }} 
+                          onClick={() => openCoin(symbol)} 
                           className="flex w-full items-center justify-between rounded-xl p-3 text-left transition hover:bg-white/5"
                         >
                           <div className="flex items-center gap-3">
@@ -351,29 +371,15 @@ export function App() {
                         </button>
                       ))}
                     </div>
-                  ) : (
-                    <div className="p-6">
-                      <div className="mb-4 rounded-xl border border-warn-500/20 bg-warn-500/10 p-4 text-center">
-                        <AlertCircle className="mx-auto mb-2 text-warn-500" size={32} />
-                        <h3 className="mb-2 text-lg font-bold text-warn-500">Sonuç bulunamadı</h3>
-                        <p className="text-sm font-medium text-warn-200/80">
-                          <strong className="text-white">"{search.toUpperCase()}"</strong> şu anda desteklenmiyor. TradeTurk demo sürümü kripto marketleri destekler.
-                        </p>
-                      </div>
-                      <div className="mt-6">
-                        <div className="mb-3 text-sm font-bold uppercase tracking-wider text-slate-500 text-center">Önerilen Kripto Paralar</div>
-                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                          {['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'XRPUSDT'].map((suggestedSymbol) => (
-                            <button
-                              key={suggestedSymbol}
-                              onClick={() => { setSelectedSymbol(suggestedSymbol); setSearch(''); }}
-                              className="rounded-xl border border-line bg-white/[0.02] p-3 text-center transition hover:border-accent/50 hover:bg-accent/10"
-                            >
-                              <div className="font-black text-white">{coinShort(suggestedSymbol)}</div>
-                            </button>
-                          ))}
-                        </div>
-                      </div>
+                  )}
+                  <StockSearchResults groups={stockSearch.groups} onSelect={openStock} />
+                  {stockSearch.isLoading && <div className="flex items-center gap-2 p-5 text-sm text-slate-400"><Loader2 size={16} className="animate-spin" /> Hisseler aranıyor…</div>}
+                  {stockSearch.isError && <div className="p-5 text-sm text-warn-200">Bazı hisse verileri alınamadı. Biraz sonra tekrar deneyin.</div>}
+                  {matchingCoins.length === 0 && stockSearch.groups.length === 0 && !stockSearch.isLoading && !stockSearch.isError && (
+                    <div className="p-6 text-center">
+                      <AlertCircle className="mx-auto mb-2 text-warn-500" size={32} />
+                      <h3 className="mb-1 text-lg font-bold text-warn-500">Sonuç bulunamadı</h3>
+                      <p className="text-sm font-medium text-slate-400"><strong className="text-white">"{search.trim()}"</strong> ile eşleşen kripto veya hisse yok.</p>
                     </div>
                   )}
                 </div>
@@ -430,8 +436,7 @@ export function App() {
               submitTrade={submitTrade}
               isTrading={tradeMutation.isPending}
               assets={assets}
-              symbols={visibleSymbols}
-              searchQuery={search}
+              symbols={defaultSymbols}
               favorites={favorites}
               toggleFavorite={toggleFavorite}
               transactions={transactionsQuery.data ?? []}
@@ -444,7 +449,7 @@ export function App() {
               isMarketLoading={marketQuery.isLoading}
             />
           )}
-          {page === 'markets' && <MarketsPage assets={walletQuery.data?.assets ?? []} setNotice={setNotice} />}
+          {page === 'markets' && <MarketsPage assets={walletQuery.data?.assets ?? []} setNotice={setNotice} detail={stockDetail} setDetail={setStockDetail} />}
           {page === 'wallet' && <WalletPage isLoading={walletQuery.isLoading} isError={walletQuery.isError} wallet={walletQuery.data} prices={prices} />}
           {page === 'transactions' && <TransactionsPage isLoading={transactionsQuery.isLoading} transactions={transactionsQuery.data ?? []} />}
           {page === 'settings' && <SettingsPage user={meQuery.data} onSaved={(user) => queryClient.setQueryData(['me'], user)} setNotice={setNotice} />}
@@ -453,7 +458,7 @@ export function App() {
       
       <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-panel/95 p-2 backdrop-blur-xl lg:hidden safe-area-pb">
         {nav.map(([Icon, label, target]) => (
-          <button key={target} onClick={() => setPage(target)} className={`flex min-h-[56px] flex-col items-center justify-center rounded-xl text-xs font-black transition-colors ${page === target ? 'bg-accent/15 text-accent' : 'text-slate-400 hover:bg-white/[0.04]'}`}>
+          <button key={target} onClick={() => openPage(target)} className={`flex min-h-[56px] flex-col items-center justify-center rounded-xl text-xs font-black transition-colors ${page === target ? 'bg-accent/15 text-accent' : 'text-slate-400 hover:bg-white/[0.04]'}`}>
             <Icon size={22} className="mb-1" />
             <span>{label}</span>
           </button>
@@ -535,8 +540,7 @@ function Dashboard(props: any) {
     portfolioHistory,
     historyRange,
     setHistoryRange,
-    isMarketLoading,
-    searchQuery
+    isMarketLoading
   } = props;
 
   return (
@@ -550,12 +554,12 @@ function Dashboard(props: any) {
 
       <section className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_360px] 2xl:grid-cols-[320px_minmax(0,1fr)_360px]">
         <div className="hidden 2xl:block">
-          <Watchlist symbols={symbols} searchQuery={searchQuery} prices={prices} selectedSymbol={selectedSymbol} setSelectedSymbol={setSelectedSymbol} favorites={favorites} toggleFavorite={toggleFavorite} isLoading={isMarketLoading} />
+          <Watchlist symbols={symbols} prices={prices} selectedSymbol={selectedSymbol} setSelectedSymbol={setSelectedSymbol} favorites={favorites} toggleFavorite={toggleFavorite} isLoading={isMarketLoading} />
         </div>
         <div className="flex min-w-0 flex-col gap-6">
           <ChartPanel symbol={selectedSymbol} ticker={selectedTicker} />
           <div className="2xl:hidden">
-            <Watchlist symbols={symbols} searchQuery={searchQuery} prices={prices} selectedSymbol={selectedSymbol} setSelectedSymbol={setSelectedSymbol} favorites={favorites} toggleFavorite={toggleFavorite} isLoading={isMarketLoading} horizontal />
+            <Watchlist symbols={symbols} prices={prices} selectedSymbol={selectedSymbol} setSelectedSymbol={setSelectedSymbol} favorites={favorites} toggleFavorite={toggleFavorite} isLoading={isMarketLoading} horizontal />
           </div>
         </div>
         <TradePanel mode={mode} setMode={setMode} orderType={orderType} setOrderType={setOrderType} selectedSymbol={selectedSymbol} amount={amount} setAmount={setAmount} limitPrice={limitPrice} setLimitPrice={setLimitPrice} triggerPrice={triggerPrice} setTriggerPrice={setTriggerPrice} selectedPrice={selectedPrice} fee={fee} total={total} submitTrade={submitTrade} isTrading={isTrading} />
@@ -598,7 +602,7 @@ function TickerStrip({ symbols, prices, selectedSymbol, setSelectedSymbol }: any
   );
 }
 
-function Watchlist({ symbols, searchQuery, prices, selectedSymbol, setSelectedSymbol, favorites, toggleFavorite, isLoading, horizontal }: any) {
+function Watchlist({ symbols, prices, selectedSymbol, setSelectedSymbol, favorites, toggleFavorite, isLoading, horizontal }: any) {
   return (
     <section className={`flex flex-col rounded-2xl border border-line bg-panel/95 shadow-2xl overflow-hidden ${horizontal ? '' : 'h-full max-h-[700px]'}`}>
       <div className="p-5 border-b border-line bg-white/[0.02] flex items-center justify-between">
@@ -606,14 +610,6 @@ function Watchlist({ symbols, searchQuery, prices, selectedSymbol, setSelectedSy
         {isLoading && <Loader2 className="animate-spin text-slate-400" size={20} />}
       </div>
       <div className={`p-3 space-y-2 overflow-auto ${horizontal ? 'flex gap-3 overflow-x-auto pb-4 snap-x' : 'flex-1 overflow-y-auto'}`}>
-        {symbols.length === 0 && !isLoading && (
-          <div className="p-4 rounded-xl border border-warn-500/20 bg-warn-500/10 text-center">
-            <AlertCircle className="mx-auto mb-2 text-warn-500" size={24} />
-            <p className="text-sm font-medium text-warn-200/80">
-              <strong className="text-white">"{searchQuery?.toUpperCase()}"</strong> şu anda desteklenmiyor. TradeTurk demo sürümü kripto marketleri destekler.
-            </p>
-          </div>
-        )}
         {symbols.map((symbol: string) => {
           const ticker = prices[symbol] ?? {};
           const positive = (ticker.changePercent24h ?? 0) >= 0;

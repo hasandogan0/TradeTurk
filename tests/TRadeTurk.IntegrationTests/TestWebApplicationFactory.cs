@@ -86,6 +86,9 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
 
     private sealed class FixedPriceProviderContext : IPriceProviderContext
     {
+        public Task<decimal> GetLivePriceAsync(string symbol, CancellationToken cancellationToken = default) => GetCurrentPriceAsync(symbol, cancellationToken);
+        public Task<decimal> GetMarketTradePriceAsync(string symbol, CancellationToken cancellationToken = default) => GetCurrentPriceAsync(symbol, cancellationToken);
+
         public Task<decimal> GetCurrentPriceAsync(string symbol, CancellationToken cancellationToken = default)
         {
             return Task.FromResult(symbol.Trim().ToUpperInvariant() switch
@@ -107,6 +110,17 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
 
     private sealed class FixedStockMarketDataService : IStockMarketDataService
     {
+        public Task<TRadeTurk.Application.DTOs.StockHistoryDto?> GetHistoryAsync(TRadeTurk.Application.Common.ExchangeDefinition exchange, string symbol, TRadeTurk.Application.Common.StockHistoryRange range, CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult<TRadeTurk.Application.DTOs.StockHistoryDto?>(new TRadeTurk.Application.DTOs.StockHistoryDto
+            {
+                Symbol = symbol,
+                Currency = exchange.Currency,
+                Range = range.Code,
+                Points = { new TRadeTurk.Application.DTOs.StockHistoryPointDto { TimeUtc = DateTime.UtcNow, Close = 100m } }
+            });
+        }
+
         public Task<TRadeTurk.Application.DTOs.StockQuoteDto?> GetQuoteAsync(TRadeTurk.Application.Common.ExchangeDefinition exchange, string symbol, CancellationToken cancellationToken = default)
         {
             return Task.FromResult<TRadeTurk.Application.DTOs.StockQuoteDto?>(new TRadeTurk.Application.DTOs.StockQuoteDto { Symbol = symbol, Currency = exchange.Currency, Price = 100m });

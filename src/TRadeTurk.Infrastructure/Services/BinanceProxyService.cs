@@ -44,8 +44,49 @@ public class BinanceProxyService : IBinancePriceService, IMarketDataService
     public async Task<decimal> GetCurrentPriceAsync(string symbol, CancellationToken cancellationToken = default)
     {
         var normalizedSymbol = symbol.Trim().ToUpperInvariant();
+        try
+        {
+            return await FetchPriceAsync(normalizedSymbol, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            var fallbackPrice = await _cache.GetAsync<decimal>(LastGoodPriceKey(normalizedSymbol), cancellationToken);
+            if (fallbackPrice != 0)
+            {
+                _logger.LogWarning(ex, "Binance failed for {Symbol}. Returning fallback price.", normalizedSymbol);
+                return fallbackPrice;
+            }
+
+            if (DemoFallbackPrices.TryGetValue(normalizedSymbol, out var demoPrice))
+            {
+                _logger.LogWarning(ex, "Binance failed for {Symbol}. Returning demo fallback price.", normalizedSymbol);
+                return demoPrice;
+            }
+
+            throw;
+        }
+    }
+
+    public async Task<decimal> GetLivePriceAsync(string symbol, CancellationToken cancellationToken = default)
+    {
+        var normalizedSymbol = symbol.Trim().ToUpperInvariant();
+        try
+        {
+            return await FetchPriceAsync(normalizedSymbol, cancellationToken);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogWarning(ex, "Binance failed for {Symbol}. No live price; orders will wait.", normalizedSymbol);
+            return 0m;
+        }
+    }
+
+    private static string LastGoodPriceKey(string normalizedSymbol) => $"Binance_LastGoodPrice_{normalizedSymbol}";
+
+    /// <summary>Returns the Binance price (cached for up to 30 seconds) and throws when Binance is unreachable.</summary>
+    private async Task<decimal> FetchPriceAsync(string normalizedSymbol, CancellationToken cancellationToken)
+    {
         var cacheKey = $"Binance_Price_{normalizedSymbol}";
-        var fallbackKey = $"Binance_LastGoodPrice_{normalizedSymbol}";
 
         var cachedPrice = await _cache.GetAsync<decimal>(cacheKey, cancellationToken);
         if (cachedPrice != 0)
@@ -68,27 +109,10 @@ public class BinanceProxyService : IBinancePriceService, IMarketDataService
             if (realTimePrice > 0)
             {
                 await _cache.SetAsync(cacheKey, realTimePrice, TimeSpan.FromSeconds(30), cancellationToken);
-                await _cache.SetAsync(fallbackKey, realTimePrice, TimeSpan.FromMinutes(10), cancellationToken);
+                await _cache.SetAsync(LastGoodPriceKey(normalizedSymbol), realTimePrice, TimeSpan.FromMinutes(10), cancellationToken);
             }
 
             return realTimePrice;
-        }
-        catch (Exception ex)
-        {
-            var fallbackPrice = await _cache.GetAsync<decimal>(fallbackKey, cancellationToken);
-            if (fallbackPrice != 0)
-            {
-                _logger.LogWarning(ex, "Binance failed for {Symbol}. Returning fallback price.", normalizedSymbol);
-                return fallbackPrice;
-            }
-
-            if (DemoFallbackPrices.TryGetValue(normalizedSymbol, out var demoPrice))
-            {
-                _logger.LogWarning(ex, "Binance failed for {Symbol}. Returning demo fallback price.", normalizedSymbol);
-                return demoPrice;
-            }
-
-            throw;
         }
         finally
         {

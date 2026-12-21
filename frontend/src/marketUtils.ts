@@ -1,14 +1,22 @@
-import type { StockQuoteDto } from './types';
+import type { StockHistoryDto, StockQuoteDto } from './types';
 
 export type QuoteSort = 'symbol' | 'price' | 'change' | 'volume';
 
+/**
+ * Lowercases and strips accents so "isctr", "ISCTR", "turk hava" and "Türk Hava" all match.
+ * Turkish I/İ/ı are unified: users type tickers such as ISCTR or BIMAS with either letter.
+ */
+export function foldText(value: string): string {
+  return value.replace(/[İIı]/g, 'i').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
 export function filterQuotes(quotes: StockQuoteDto[], query: string): StockQuoteDto[] {
-  const term = query.trim().toLocaleLowerCase('tr-TR');
+  const term = foldText(query.trim());
   if (!term) return quotes;
   return quotes.filter(
     (quote) =>
-      quote.symbol.toLocaleLowerCase('tr-TR').includes(term) ||
-      quote.name.toLocaleLowerCase('tr-TR').includes(term)
+      foldText(quote.symbol).includes(term) ||
+      foldText(quote.name).includes(term)
   );
 }
 
@@ -37,6 +45,14 @@ export function formatQuotePrice(value: number, currency: string): string {
   } catch {
     return `${value.toFixed(2)} ${currency}`;
   }
+}
+
+/** Percent change over the charted range; intraday compares with the previous close, longer ranges with their first point. */
+export function rangeChange(history: StockHistoryDto): number | null {
+  const { points } = history;
+  if (points.length === 0) return null;
+  const start = history.range === '1D' ? history.previousClose || points[0].close : points[0].close;
+  return start > 0 ? ((points[points.length - 1].close - start) / start) * 100 : null;
 }
 
 export function formatChange(value: number): string {

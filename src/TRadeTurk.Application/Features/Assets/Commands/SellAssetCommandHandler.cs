@@ -60,7 +60,7 @@ public class SellAssetCommandHandler : IRequestHandler<SellAssetCommand, Transac
             return new TransactionResultDto { IsSuccess = false, Message = "Yetersiz kripto varlik." };
         }
 
-        var actualPrice = await _priceProviderContext.GetCurrentPriceAsync(symbol, cancellationToken);
+        var actualPrice = await _priceProviderContext.GetMarketTradePriceAsync(symbol, cancellationToken);
         if (actualPrice <= 0)
         {
             return new TransactionResultDto { IsSuccess = false, Message = "Guncel fiyat alinamadi." };

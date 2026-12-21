@@ -58,6 +58,47 @@ public class YahooFinanceServiceTests
         YahooFinanceService.ParseQuote(json, "ABC", "USD").Should().BeNull();
     }
 
+    private const string HistoryJson = """
+        {"chart":{"result":[{"meta":{"currency":"TRY","chartPreviousClose":337.75,"fiftyTwoWeekHigh":355.5,"fiftyTwoWeekLow":242.2},
+        "timestamp":[1797836100,1797836400,1797836700],"indicators":{"quote":[{"close":[338.5,null,339.5]}]}}]}}
+        """;
+
+    [Fact]
+    public void ParseHistory_ShouldSkipEmptyIntervalsAndMapMeta()
+    {
+        var history = YahooFinanceService.ParseHistory(HistoryJson, "THYAO", "TRY", "1D")!;
+
+        history.Points.Select(p => p.Close).Should().Equal(338.5m, 339.5m);
+        history.Points[0].TimeUtc.Should().Be(DateTimeOffset.FromUnixTimeSeconds(1797836100).UtcDateTime);
+        history.PreviousClose.Should().Be(337.75m);
+        history.FiftyTwoWeekHigh.Should().Be(355.5m);
+        history.FiftyTwoWeekLow.Should().Be(242.2m);
+    }
+
+    [Theory]
+    [InlineData("""{"chart":{"result":null}}""")]
+    [InlineData("""{"chart":{"result":[{"meta":{}}]}}""")]
+    [InlineData("""{"chart":{"result":[{"meta":{},"timestamp":[1],"indicators":{"quote":[{}]}}]}}""")]
+    [InlineData("""{"chart":{"result":[{"meta":{},"timestamp":[1],"indicators":{"quote":[{"close":[null]}]}}]}}""")]
+    public void ParseHistory_ShouldReturnNullForUnusableResponses(string json)
+    {
+        YahooFinanceService.ParseHistory(json, "ABC", "USD", "1D").Should().BeNull();
+    }
+
+    [Fact]
+    public async Task GetHistoryAsync_ShouldUseProviderRangeAndCacheTheResult()
+    {
+        var handler = new RoutingHandler(_ => Json(HistoryJson));
+        var service = CreateService(handler, new MemoryCache(new MemoryCacheOptions()));
+        var bist = ExchangeCatalog.Find("BIST")!;
+        var range = StockHistoryRange.Find("1w")!;
+
+        await service.GetHistoryAsync(bist, "THYAO", range);
+        await service.GetHistoryAsync(bist, "THYAO", range);
+
+        handler.Requests.Should().ContainSingle().Which.Should().Contain("THYAO.IS?range=5d&interval=30m");
+    }
+
     [Fact]
     public async Task GetQuotesAsync_ShouldRequestEverySymbolWithProviderSuffix()
     {

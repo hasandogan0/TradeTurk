@@ -30,4 +30,10 @@ public class MockPriceProviderStrategy : IPriceProviderStrategy
         var normalizedSymbol = symbol.Trim().ToUpperInvariant();
         return Task.FromResult(Prices.GetValueOrDefault(normalizedSymbol, 100m));
     }
+
+    // The mock provider is only active when it is configured on purpose, so its prices count as live.
+    public Task<decimal> GetLivePriceAsync(string symbol, CancellationToken cancellationToken = default)
+    {
+        return GetCurrentPriceAsync(symbol, cancellationToken);
+    }
 }

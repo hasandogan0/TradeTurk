@@ -1,4 +1,5 @@
 using FluentAssertions;
+using Microsoft.Extensions.Configuration;
 using Moq;
 using TRadeTurk.Application.Common.Interfaces;
 using TRadeTurk.Infrastructure.Services;
@@ -7,6 +8,25 @@ namespace TRadeTurk.UnitTests.Infrastructure;
 
 public class PriceProviderTests
 {
+    [Theory]
+    [InlineData(null, 0)]
+    [InlineData("false", 0)]
+    [InlineData("true", 106500)]
+    public async Task MarketTradePrice_ShouldAcceptDemoPriceOnlyWhenEnabled(string? allowDemoTrades, int expected)
+    {
+        var binance = new Mock<IPriceProviderStrategy>();
+        binance.SetupGet(s => s.ProviderName).Returns("Binance");
+        binance.Setup(s => s.GetCurrentPriceAsync("BTCUSDT", It.IsAny<CancellationToken>())).ReturnsAsync(106500m);
+        binance.Setup(s => s.GetLivePriceAsync("BTCUSDT", It.IsAny<CancellationToken>())).ReturnsAsync(0m);
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["PriceProvider:AllowDemoTrades"] = allowDemoTrades })
+            .Build();
+
+        var context = new PriceProviderContext(new[] { binance.Object }, configuration);
+
+        (await context.GetMarketTradePriceAsync("BTCUSDT")).Should().Be(expected);
+    }
+
     [Fact]
     public async Task BinancePriceProviderStrategy_ShouldCallBinancePriceService()
     {
