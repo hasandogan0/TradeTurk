@@ -21,6 +21,24 @@ public class MarketsController : ControllerBase
         return Ok(await _mediator.Send(new GetMarketSymbolsQuery()));
     }
 
+    [HttpGet("exchanges")]
+    public async Task<IActionResult> GetExchanges()
+    {
+        return Ok(await _mediator.Send(new GetExchangesQuery()));
+    }
+
+    [HttpGet("exchanges/{code}/quotes")]
+    public async Task<IActionResult> GetExchangeQuotes(string code)
+    {
+        return Ok(await _mediator.Send(new GetExchangeQuotesQuery(code)));
+    }
+
+    [HttpGet("exchanges/{code}/symbols/{symbol}/history")]
+    public async Task<IActionResult> GetStockHistory(string code, string symbol, [FromQuery] string range = "1D")
+    {
+        return Ok(await _mediator.Send(new GetStockHistoryQuery(code, symbol, range)));
+    }
+
     [HttpGet("tickers")]
     public async Task<IActionResult> GetTickers()
     {

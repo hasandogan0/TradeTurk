@@ -51,18 +51,22 @@ public class CreateOrderCommandHandler : IRequestHandler<CreateOrderCommand, Ord
         {
             var side = OrderParsing.ParseSide(request.Side);
             var type = OrderParsing.ParseType(request.Type);
-            var currentPrice = await _priceProviderContext.GetCurrentPriceAsync(symbol, cancellationToken);
-            if (currentPrice <= 0) return new OrderResultDto { IsSuccess = false, Message = "Guncel fiyat alinamadi." };
+            var isMarketOrder = type == Domain.Enums.OrderType.Market;
+            // Limit and stop orders only execute at a live price; without one they are stored and wait.
+            var currentPrice = isMarketOrder
+                ? await _priceProviderContext.GetMarketTradePriceAsync(symbol, cancellationToken)
+                : await _priceProviderContext.GetLivePriceAsync(symbol, cancellationToken);
+            if (isMarketOrder && currentPrice <= 0) return new OrderResultDto { IsSuccess = false, Message = "Guncel fiyat alinamadi." };
 
-            var orderPrice = type == Domain.Enums.OrderType.Market ? currentPrice : request.Price;
+            var orderPrice = isMarketOrder ? currentPrice : request.Price;
             var order = new Order(userId, symbol, side, type, request.Quantity, orderPrice, request.TriggerPrice);
-            if (type != Domain.Enums.OrderType.Market)
+            if (!isMarketOrder)
             {
                 order.MarkPending();
             }
 
             var executor = new OrderExecutionService(_orderRepository, _walletRepository, _assetRepository, _transactionRepository);
-            var estimatedPrice = type == Domain.Enums.OrderType.Market
+            var estimatedPrice = isMarketOrder
                 ? currentPrice
                 : order.Price ?? order.TriggerPrice ?? currentPrice;
             var validationError = await executor.ValidateAsync(order, estimatedPrice, cancellationToken);

@@ -53,23 +53,25 @@ public class ApplicationDbContext : DbContext
             }
         }
 
+        // Compare with the nullable id itself: EF evaluates CurrentUserId.Value even when there is no user,
+        // which throws in background jobs.
         modelBuilder.Entity<Wallet>()
-            .HasQueryFilter(w => !CurrentUserId.HasValue || w.UserId == CurrentUserId.Value);
+            .HasQueryFilter(w => !CurrentUserId.HasValue || w.UserId == CurrentUserId);
 
         modelBuilder.Entity<Asset>()
-            .HasQueryFilter(a => !CurrentUserId.HasValue || a.UserId == CurrentUserId.Value);
+            .HasQueryFilter(a => !CurrentUserId.HasValue || a.UserId == CurrentUserId);
 
         modelBuilder.Entity<Transaction>()
-            .HasQueryFilter(t => !CurrentUserId.HasValue || t.UserId == CurrentUserId.Value);
+            .HasQueryFilter(t => !CurrentUserId.HasValue || t.UserId == CurrentUserId);
 
         modelBuilder.Entity<Card>()
-            .HasQueryFilter(c => !CurrentUserId.HasValue || c.UserId == CurrentUserId.Value);
+            .HasQueryFilter(c => !CurrentUserId.HasValue || c.UserId == CurrentUserId);
 
         modelBuilder.Entity<Order>()
-            .HasQueryFilter(o => !CurrentUserId.HasValue || o.UserId == CurrentUserId.Value);
+            .HasQueryFilter(o => !CurrentUserId.HasValue || o.UserId == CurrentUserId);
 
         modelBuilder.Entity<PortfolioSnapshot>()
-            .HasQueryFilter(s => !CurrentUserId.HasValue || s.UserId == CurrentUserId.Value);
+            .HasQueryFilter(s => !CurrentUserId.HasValue || s.UserId == CurrentUserId);
 
     }
 }

@@ -1,5 +1,5 @@
 export type TradeMode = 'buy' | 'sell';
-export type Page = 'dashboard' | 'wallet' | 'transactions' | 'settings';
+export type Page = 'dashboard' | 'markets' | 'wallet' | 'transactions' | 'settings';
 
 export type PriceState = {
   symbol: string;
@@ -48,6 +48,7 @@ export type AssetDto = {
   symbol: string;
   amount: number;
   averageCost: number;
+  currentPrice?: number;
 };
 
 export type TransactionDto = {
@@ -134,4 +135,39 @@ export type PortfolioHistoryPointDto = {
   availableUSDT: number;
   assetValue: number;
   totalPnL: number;
+};
+
+export type ExchangeDto = {
+  code: string;
+  name: string;
+  country: string;
+  currency: string;
+  symbolCount: number;
+  supportsTrading: boolean;
+};
+
+export type StockHistoryRange = '1D' | '1W' | '1M' | '6M' | '1Y' | '5Y';
+
+export type StockHistoryDto = {
+  symbol: string;
+  currency: string;
+  range: StockHistoryRange;
+  previousClose?: number | null;
+  fiftyTwoWeekHigh?: number | null;
+  fiftyTwoWeekLow?: number | null;
+  points: { timeUtc: string; close: number }[];
+};
+
+export type StockQuoteDto = {
+  symbol: string;
+  name: string;
+  currency: string;
+  tradingSymbol: string;
+  price: number;
+  priceUsdt: number;
+  changePercent: number;
+  high: number;
+  low: number;
+  volume: number;
+  retrievedAtUtc: string;
 };

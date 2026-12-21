@@ -38,6 +38,8 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
             services.RemoveAll<IHostedService>();
             services.RemoveAll<IPriceProviderContext>();
             services.RemoveAll<IMarketDataService>();
+            services.RemoveAll<IStockMarketDataService>();
+            services.RemoveAll<IFxRateService>();
             services.RemoveAll<ICacheService>();
             services.AddSingleton<ICacheService>(sp => sp.GetRequiredService<InMemoryCacheService>());
 
@@ -48,6 +50,8 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
 
             services.AddScoped<IPriceProviderContext, FixedPriceProviderContext>();
             services.AddScoped<IMarketDataService, FixedMarketDataService>();
+            services.AddScoped<IStockMarketDataService, FixedStockMarketDataService>();
+            services.AddScoped<IFxRateService, FixedFxRateService>();
 
             using var scope = services.BuildServiceProvider().CreateScope();
             var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
@@ -82,6 +86,9 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
 
     private sealed class FixedPriceProviderContext : IPriceProviderContext
     {
+        public Task<decimal> GetLivePriceAsync(string symbol, CancellationToken cancellationToken = default) => GetCurrentPriceAsync(symbol, cancellationToken);
+        public Task<decimal> GetMarketTradePriceAsync(string symbol, CancellationToken cancellationToken = default) => GetCurrentPriceAsync(symbol, cancellationToken);
+
         public Task<decimal> GetCurrentPriceAsync(string symbol, CancellationToken cancellationToken = default)
         {
             return Task.FromResult(symbol.Trim().ToUpperInvariant() switch
@@ -90,6 +97,48 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
                 "ETHUSDT" => 3000m,
                 _ => 100m
             });
+        }
+    }
+
+    private sealed class FixedFxRateService : IFxRateService
+    {
+        public Task<decimal> GetUsdtPerUnitAsync(string currency, CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(currency.ToUpperInvariant() switch { "TRY" => 0.02m, _ => 1m });
+        }
+    }
+
+    private sealed class FixedStockMarketDataService : IStockMarketDataService
+    {
+        public Task<TRadeTurk.Application.DTOs.StockHistoryDto?> GetHistoryAsync(TRadeTurk.Application.Common.ExchangeDefinition exchange, string symbol, TRadeTurk.Application.Common.StockHistoryRange range, CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult<TRadeTurk.Application.DTOs.StockHistoryDto?>(new TRadeTurk.Application.DTOs.StockHistoryDto
+            {
+                Symbol = symbol,
+                Currency = exchange.Currency,
+                Range = range.Code,
+                Points = { new TRadeTurk.Application.DTOs.StockHistoryPointDto { TimeUtc = DateTime.UtcNow, Close = 100m } }
+            });
+        }
+
+        public Task<TRadeTurk.Application.DTOs.StockQuoteDto?> GetQuoteAsync(TRadeTurk.Application.Common.ExchangeDefinition exchange, string symbol, CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult<TRadeTurk.Application.DTOs.StockQuoteDto?>(new TRadeTurk.Application.DTOs.StockQuoteDto { Symbol = symbol, Currency = exchange.Currency, Price = 100m });
+        }
+
+        public Task<IReadOnlyCollection<TRadeTurk.Application.DTOs.StockQuoteDto>> GetQuotesAsync(TRadeTurk.Application.Common.ExchangeDefinition exchange, CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult<IReadOnlyCollection<TRadeTurk.Application.DTOs.StockQuoteDto>>(exchange.Symbols.Select(symbol => new TRadeTurk.Application.DTOs.StockQuoteDto
+            {
+                Symbol = symbol,
+                Name = symbol + " Inc.",
+                Currency = exchange.Currency,
+                Price = 100m,
+                ChangePercent = 1.5m,
+                High = 105m,
+                Low = 95m,
+                Volume = 1000m
+            }).ToArray());
         }
     }
 

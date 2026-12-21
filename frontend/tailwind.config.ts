@@ -1,4 +1,5 @@
 import type { Config } from 'tailwindcss';
+import { brandColors } from './src/brand/colors';
 
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
@@ -7,14 +8,7 @@ export default {
       fontFamily: {
         sans: ['Inter', 'ui-sans-serif', 'system-ui']
       },
-      colors: {
-        ink: '#070914',
-        panel: '#111827',
-        panelSoft: '#172033',
-        accent: '#22c55e',
-        danger: '#f43f5e',
-        line: 'rgba(148, 163, 184, 0.18)'
-      },
+      colors: brandColors,
       screens: {
         xs: '375px'
       },

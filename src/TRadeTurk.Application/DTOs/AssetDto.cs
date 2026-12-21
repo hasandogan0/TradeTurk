@@ -8,4 +8,6 @@ public class AssetDto
     public string Symbol { get; set; } = string.Empty;
     public decimal Amount { get; set; }
     public decimal AverageCost { get; set; }
+    /// <summary>Latest price in USDT; 0 when unavailable.</summary>
+    public decimal CurrentPrice { get; set; }
 }

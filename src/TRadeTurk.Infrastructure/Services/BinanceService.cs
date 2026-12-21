@@ -48,6 +48,19 @@ public class BinanceService : IBinancePriceService, IMarketDataService
         }
     }
 
+    public async Task<decimal> GetLivePriceAsync(string symbol, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await GetCurrentPriceAsync(symbol, cancellationToken);
+        }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            // Already logged by GetCurrentPriceAsync.
+            return 0m;
+        }
+    }
+
     public async Task<MarketTickerDto> GetTickerAsync(string symbol, CancellationToken cancellationToken = default)
     {
         var normalizedSymbol = symbol.Trim().ToUpperInvariant();

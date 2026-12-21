@@ -163,11 +163,23 @@ builder.Services.AddStackExchangeRedisCache(options =>
 });
 builder.Services.AddSingleton<ICacheService, RedisCacheService>();
 builder.Services.AddHttpClient<BinanceService>();
+builder.Services.AddHttpClient<YahooFinanceService>(client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["YahooFinance:BaseUrl"] ?? "https://query1.finance.yahoo.com/");
+    client.Timeout = TimeSpan.FromSeconds(10);
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (compatible; TradeTurk)");
+});
+builder.Services.AddTransient<IStockMarketDataService>(sp => sp.GetRequiredService<YahooFinanceService>());
+builder.Services.AddTransient<IFxRateService>(sp => sp.GetRequiredService<YahooFinanceService>());
 builder.Services.AddScoped<IBinancePriceService, BinanceProxyService>();
 builder.Services.AddScoped<IMarketDataService, BinanceProxyService>();
 builder.Services.AddScoped<IPriceProviderStrategy, BinancePriceProviderStrategy>();
 builder.Services.AddScoped<IPriceProviderStrategy, MockPriceProviderStrategy>();
-builder.Services.AddScoped<IPriceProviderContext, PriceProviderContext>();
+builder.Services.AddScoped<PriceProviderContext>();
+builder.Services.AddScoped<IPriceProviderContext>(sp => new StockPriceProviderContext(
+    sp.GetRequiredService<PriceProviderContext>(),
+    sp.GetRequiredService<IStockMarketDataService>(),
+    sp.GetRequiredService<IFxRateService>()));
 
 builder.Services.AddSingleton<IDistributedLockService, RedisDistributedLockService>();
 builder.Services.AddHostedService<BinanceDataWorker>();

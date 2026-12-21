@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   CreditCard,
   History,
+  Globe2,
   LayoutDashboard,
   Loader2,
   LogOut,
@@ -25,6 +26,9 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { API_BASE_URL } from './config';
+import { foldText } from './marketUtils';
+import { MarketsPage } from './MarketsPage';
+import { StockSearchResults, useStockSearch, type StockTarget } from './StockSearchResults';
 import {
   changePassword,
   cancelOrder,
@@ -60,7 +64,7 @@ const initialPrices: Record<string, PriceState> = Object.fromEntries(
 const formatCurrency = (value: number) =>
   new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: value > 100 ? 2 : 5 }).format(value || 0);
 const formatNumber = (value: number) => new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(value || 0);
-const coinShort = (symbol: string) => symbol.replace('USDT', '');
+const coinShort = (symbol: string) => symbol.replace(/\.IS$/, '').replace('USDT', '');
 const coinName = (symbol: string) => ({
   BTCUSDT: 'Bitcoin', ETHUSDT: 'Ethereum', BNBUSDT: 'BNB', SOLUSDT: 'Solana', XRPUSDT: 'XRP',
   ADAUSDT: 'Cardano', DOGEUSDT: 'Dogecoin', AVAXUSDT: 'Avalanche', DOTUSDT: 'Polkadot', LINKUSDT: 'Chainlink',
@@ -85,6 +89,7 @@ export function App() {
   const [triggerPrice, setTriggerPrice] = useState('');
   const [historyRange, setHistoryRange] = useState('7D');
   const [search, setSearch] = useState('');
+  const [stockDetail, setStockDetail] = useState<StockTarget | null>(null);
   const [favorites, setFavorites] = useState<string[]>(['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT']);
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
@@ -191,16 +196,33 @@ export function App() {
   const assets = walletQuery.data?.assets ?? [];
   const portfolioValue = portfolioQuery.data?.totalPortfolioValue ?? walletQuery.data?.portfolioTotalValue ?? 0;
 
-  const visibleSymbols = useMemo(() => {
-    const query = search.trim().toUpperCase();
-    if (!query) return defaultSymbols;
-    return defaultSymbols.filter((symbol) => 
-      symbol.includes(query) || 
-      coinShort(symbol).includes(query) || 
-      'USDT'.includes(query) || 
-      coinName(symbol).toUpperCase().includes(query)
+  const matchingCoins = useMemo(() => {
+    const query = foldText(search.trim());
+    if (!query) return [];
+    return defaultSymbols.filter((symbol) =>
+      foldText(coinShort(symbol)).includes(query) ||
+      foldText(coinName(symbol)).includes(query) ||
+      foldText(symbol).startsWith(query)
     );
   }, [search]);
+  const stockSearch = useStockSearch(search);
+
+  function openPage(target: Page) {
+    setStockDetail(null);
+    setPage(target);
+  }
+
+  function openCoin(symbol: string) {
+    setSelectedSymbol(symbol);
+    setSearch('');
+    openPage('dashboard');
+  }
+
+  function openStock(target: StockTarget) {
+    setStockDetail(target);
+    setSearch('');
+    setPage('markets');
+  }
 
   const tradeMutation = useMutation({
     mutationFn: () => orderType === 'MARKET'
@@ -273,6 +295,7 @@ export function App() {
 
   const nav = [
     [LayoutDashboard, 'Dashboard', 'dashboard'],
+    [Globe2, 'Borsalar', 'markets'],
     [Wallet, 'Cüzdanım', 'wallet'],
     [History, 'Geçmiş', 'transactions'],
     [Settings, 'Ayarlar', 'settings']
@@ -285,7 +308,7 @@ export function App() {
         <Brand />
         <nav className="mt-10 space-y-2">
           {nav.map(([Icon, label, target]) => (
-            <button key={target} onClick={() => setPage(target)} className={`flex w-full items-center gap-4 rounded-2xl px-5 py-4 text-left text-base font-bold transition-all duration-200 ${page === target ? 'bg-accent/15 text-accent shadow-xl shadow-accent/5' : 'text-slate-400 hover:bg-white/[0.06] hover:text-slate-200'}`}>
+            <button key={target} onClick={() => openPage(target)} className={`flex w-full items-center gap-4 rounded-2xl px-5 py-4 text-left text-base font-bold transition-all duration-200 ${page === target ? 'bg-accent/15 text-accent shadow-xl shadow-accent/5' : 'text-slate-400 hover:bg-white/[0.06] hover:text-slate-200'}`}>
               <Icon size={22} />
               <span>{label}</span>
             </button>
@@ -301,7 +324,7 @@ export function App() {
             <Brand />
             <nav className="mt-10 space-y-3">
               {nav.map(([Icon, label, target]) => (
-                <button key={target} onClick={() => { setPage(target); setMobileOpen(false); }} className={`flex w-full items-center gap-4 rounded-xl px-4 py-4 text-left text-lg font-bold transition-colors ${page === target ? 'bg-accent/15 text-accent' : 'text-slate-300 hover:bg-white/[0.06]'}`}>
+                <button key={target} onClick={() => { openPage(target); setMobileOpen(false); }} className={`flex w-full items-center gap-4 rounded-xl px-4 py-4 text-left text-lg font-bold transition-colors ${page === target ? 'bg-accent/15 text-accent' : 'text-slate-300 hover:bg-white/[0.06]'}`}>
                   <Icon size={24} /> {label}
                 </button>
               ))}
@@ -314,21 +337,22 @@ export function App() {
         <header className="sticky top-0 z-30 border-b border-line bg-ink/90 px-4 py-4 backdrop-blur-xl lg:px-8">
           <div className="flex items-center justify-between gap-4">
             <button className="grid min-h-[44px] min-w-[44px] place-items-center rounded-xl border border-line bg-white/[0.03] lg:hidden transition hover:bg-white/[0.08]" onClick={() => setMobileOpen(true)}><Menu size={22} /></button>
+            <img src="/logo-mark.svg" alt="TradeTurk" className="h-10 w-10 shrink-0 lg:hidden" />
             <div className="relative flex min-w-0 flex-1 flex-col z-50">
               <div className="flex w-full items-center gap-3 rounded-2xl border border-line bg-white/[0.04] px-4 py-3 transition-colors focus-within:border-accent/50 focus-within:bg-white/[0.06] group">
                 <Search size={20} className="text-slate-500 group-focus-within:text-accent transition-colors" />
-                <input value={search} onChange={(event) => setSearch(event.target.value)} className="w-full bg-transparent text-base font-medium text-white outline-none placeholder:text-slate-500" placeholder="Sembol Ara: BTC, SOL..." />
+                <input value={search} onChange={(event) => setSearch(event.target.value)} className="w-full bg-transparent text-base font-medium text-white outline-none placeholder:text-slate-500" placeholder="Kripto veya hisse ara: BTC, THYAO..." aria-label="Kripto veya hisse ara" />
               </div>
               
               {search.trim().length > 0 && (
                 <div className="absolute left-0 right-0 top-full mt-2 rounded-2xl border border-line bg-panel shadow-2xl backdrop-blur-2xl animate-slideUp overflow-hidden max-h-[420px] overflow-y-auto">
-                  {visibleSymbols.length > 0 ? (
+                  {matchingCoins.length > 0 && (
                     <div className="p-2 space-y-1">
                       <div className="px-3 py-2 text-xs font-bold uppercase tracking-wider text-slate-500">Kripto Marketler</div>
-                      {visibleSymbols.map((symbol) => (
+                      {matchingCoins.map((symbol) => (
                         <button 
                           key={symbol} 
-                          onClick={() => { setSelectedSymbol(symbol); setSearch(''); }} 
+                          onClick={() => openCoin(symbol)} 
                           className="flex w-full items-center justify-between rounded-xl p-3 text-left transition hover:bg-white/5"
                         >
                           <div className="flex items-center gap-3">
@@ -347,36 +371,22 @@ export function App() {
                         </button>
                       ))}
                     </div>
-                  ) : (
-                    <div className="p-6">
-                      <div className="mb-4 rounded-xl border border-amber-500/20 bg-amber-500/10 p-4 text-center">
-                        <AlertCircle className="mx-auto mb-2 text-amber-500" size={32} />
-                        <h3 className="mb-2 text-lg font-bold text-amber-500">Sonuç bulunamadı</h3>
-                        <p className="text-sm font-medium text-amber-200/80">
-                          <strong className="text-white">"{search.toUpperCase()}"</strong> şu anda desteklenmiyor. TradeTurk demo sürümü kripto marketleri destekler.
-                        </p>
-                      </div>
-                      <div className="mt-6">
-                        <div className="mb-3 text-sm font-bold uppercase tracking-wider text-slate-500 text-center">Önerilen Kripto Paralar</div>
-                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                          {['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'XRPUSDT'].map((suggestedSymbol) => (
-                            <button
-                              key={suggestedSymbol}
-                              onClick={() => { setSelectedSymbol(suggestedSymbol); setSearch(''); }}
-                              className="rounded-xl border border-line bg-white/[0.02] p-3 text-center transition hover:border-accent/50 hover:bg-accent/10"
-                            >
-                              <div className="font-black text-white">{coinShort(suggestedSymbol)}</div>
-                            </button>
-                          ))}
-                        </div>
-                      </div>
+                  )}
+                  <StockSearchResults groups={stockSearch.groups} onSelect={openStock} />
+                  {stockSearch.isLoading && <div className="flex items-center gap-2 p-5 text-sm text-slate-400"><Loader2 size={16} className="animate-spin" /> Hisseler aranıyor…</div>}
+                  {stockSearch.isError && <div className="p-5 text-sm text-warn-200">Bazı hisse verileri alınamadı. Biraz sonra tekrar deneyin.</div>}
+                  {matchingCoins.length === 0 && stockSearch.groups.length === 0 && !stockSearch.isLoading && !stockSearch.isError && (
+                    <div className="p-6 text-center">
+                      <AlertCircle className="mx-auto mb-2 text-warn-500" size={32} />
+                      <h3 className="mb-1 text-lg font-bold text-warn-500">Sonuç bulunamadı</h3>
+                      <p className="text-sm font-medium text-slate-400"><strong className="text-white">"{search.trim()}"</strong> ile eşleşen kripto veya hisse yok.</p>
                     </div>
                   )}
                 </div>
               )}
             </div>
             <div className="hidden items-center gap-2 rounded-2xl border border-line bg-white/[0.04] px-5 py-3 text-sm font-bold text-slate-300 sm:flex">
-              {connectionLabel.includes('Canlı') ? <Wifi size={18} className="text-accent" /> : <Loader2 size={18} className="animate-spin text-amber-400" />}
+              {connectionLabel.includes('Canlı') ? <Wifi size={18} className="text-accent" /> : <Loader2 size={18} className="animate-spin text-warn-400" />}
               {connectionLabel}
             </div>
             <div className="relative">
@@ -426,8 +436,7 @@ export function App() {
               submitTrade={submitTrade}
               isTrading={tradeMutation.isPending}
               assets={assets}
-              symbols={visibleSymbols}
-              searchQuery={search}
+              symbols={defaultSymbols}
               favorites={favorites}
               toggleFavorite={toggleFavorite}
               transactions={transactionsQuery.data ?? []}
@@ -440,15 +449,16 @@ export function App() {
               isMarketLoading={marketQuery.isLoading}
             />
           )}
+          {page === 'markets' && <MarketsPage assets={walletQuery.data?.assets ?? []} setNotice={setNotice} detail={stockDetail} setDetail={setStockDetail} />}
           {page === 'wallet' && <WalletPage isLoading={walletQuery.isLoading} isError={walletQuery.isError} wallet={walletQuery.data} prices={prices} />}
           {page === 'transactions' && <TransactionsPage isLoading={transactionsQuery.isLoading} transactions={transactionsQuery.data ?? []} />}
           {page === 'settings' && <SettingsPage user={meQuery.data} onSaved={(user) => queryClient.setQueryData(['me'], user)} setNotice={setNotice} />}
         </div>
       </main>
       
-      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-line bg-panel/95 p-2 backdrop-blur-xl lg:hidden safe-area-pb">
+      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-panel/95 p-2 backdrop-blur-xl lg:hidden safe-area-pb">
         {nav.map(([Icon, label, target]) => (
-          <button key={target} onClick={() => setPage(target)} className={`flex min-h-[56px] flex-col items-center justify-center rounded-xl text-xs font-black transition-colors ${page === target ? 'bg-accent/15 text-accent' : 'text-slate-400 hover:bg-white/[0.04]'}`}>
+          <button key={target} onClick={() => openPage(target)} className={`flex min-h-[56px] flex-col items-center justify-center rounded-xl text-xs font-black transition-colors ${page === target ? 'bg-accent/15 text-accent' : 'text-slate-400 hover:bg-white/[0.04]'}`}>
             <Icon size={22} className="mb-1" />
             <span>{label}</span>
           </button>
@@ -469,12 +479,12 @@ function AuthScreen({ authMode, setAuthMode, onToken }: { authMode: 'login' | 'r
 
   return (
     <main className="grid min-h-screen place-items-center bg-ink px-4 py-10 text-slate-100">
-      <section className="w-full max-w-xl rounded-[2rem] border border-line bg-panel/80 p-8 sm:p-12 shadow-2xl shadow-cyan-500/10 backdrop-blur-2xl animate-fadeIn">
+      <section className="w-full max-w-xl rounded-[2rem] border border-line bg-panel/80 p-8 sm:p-12 shadow-2xl shadow-info-500/10 backdrop-blur-2xl animate-fadeIn">
         <Brand />
         <h1 className="mt-10 text-3xl sm:text-4xl font-black text-white tracking-tight">{authMode === 'login' ? 'TradeTurk\'e Giriş Yap' : 'Demo Portföyünü Oluştur'}</h1>
         <p className="mt-4 text-base lg:text-lg font-medium text-slate-400">{authMode === 'login' ? 'Premium trading terminaline devam et.' : '50,000 USDT demo cüzdan ve sanal kart anında hazır.'}</p>
         
-        {error && <div className="mt-6 flex items-center gap-3 rounded-2xl border border-danger/30 bg-danger/10 p-5 text-base font-bold text-rose-200 animate-slideUp"><AlertCircle size={20} className="text-danger flex-shrink-0" />{error}</div>}
+        {error && <div className="mt-6 flex items-center gap-3 rounded-2xl border border-danger/30 bg-danger/10 p-5 text-base font-bold text-danger-200 animate-slideUp"><AlertCircle size={20} className="text-danger flex-shrink-0" />{error}</div>}
         
         <div className="mt-8 space-y-5">
           {authMode === 'register' && <Input label="Ad Soyad" value={form.fullName} onChange={(fullName) => setForm({ ...form, fullName })} />}
@@ -483,10 +493,10 @@ function AuthScreen({ authMode, setAuthMode, onToken }: { authMode: 'login' | 'r
           {authMode === 'login' && <Input label="Email veya Kullanıcı Adı" value={form.emailOrUserName} onChange={(emailOrUserName) => setForm({ ...form, emailOrUserName })} />}
           <Input label="Şifre" type="password" value={form.password} onChange={(password) => setForm({ ...form, password })} />
           
-          <button disabled={mutation.isPending} onClick={() => mutation.mutate()} className="mt-2 flex w-full min-h-[56px] items-center justify-center gap-3 rounded-2xl bg-accent px-6 py-4 text-lg font-black text-white shadow-xl shadow-accent/20 transition hover:bg-accent/90 disabled:opacity-70">
+          <button disabled={mutation.isPending} onClick={() => mutation.mutate()} className="mt-2 flex w-full min-h-[56px] items-center justify-center gap-3 rounded-2xl bg-accent px-6 py-4 text-lg font-black text-ink shadow-xl shadow-accent/20 transition hover:bg-accent/90 disabled:opacity-70">
             {mutation.isPending && <Loader2 className="animate-spin" size={24} />} {authMode === 'login' ? 'Giriş Yap' : 'Kayıt Ol ve Başla'}
           </button>
-          <button className="w-full py-4 text-base font-bold text-cyan-400 transition hover:text-cyan-300" onClick={() => { setError(''); setAuthMode(authMode === 'login' ? 'register' : 'login'); }}>
+          <button className="w-full py-4 text-base font-bold text-info-400 transition hover:text-info-300" onClick={() => { setError(''); setAuthMode(authMode === 'login' ? 'register' : 'login'); }}>
             {authMode === 'login' ? 'Yeni hesap oluştur' : 'Zaten hesabım var, giriş yap'}
           </button>
         </div>
@@ -530,8 +540,7 @@ function Dashboard(props: any) {
     portfolioHistory,
     historyRange,
     setHistoryRange,
-    isMarketLoading,
-    searchQuery
+    isMarketLoading
   } = props;
 
   return (
@@ -543,20 +552,20 @@ function Dashboard(props: any) {
         <Metric title="Haftalık K/Z" value={formatCurrency(summary?.weeklyPnl ?? 0)} sub="7 Günlük Trend" />
       </section>
 
-      <section className="grid gap-6 xl:grid-cols-[320px_1fr_360px] lg:grid-cols-[1fr_360px]">
-        <div className="hidden xl:block">
-          <Watchlist symbols={symbols} searchQuery={searchQuery} prices={prices} selectedSymbol={selectedSymbol} setSelectedSymbol={setSelectedSymbol} favorites={favorites} toggleFavorite={toggleFavorite} isLoading={isMarketLoading} />
+      <section className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_360px] 2xl:grid-cols-[320px_minmax(0,1fr)_360px]">
+        <div className="hidden 2xl:block">
+          <Watchlist symbols={symbols} prices={prices} selectedSymbol={selectedSymbol} setSelectedSymbol={setSelectedSymbol} favorites={favorites} toggleFavorite={toggleFavorite} isLoading={isMarketLoading} />
         </div>
-        <div className="flex flex-col gap-6">
+        <div className="flex min-w-0 flex-col gap-6">
           <ChartPanel symbol={selectedSymbol} ticker={selectedTicker} />
-          <div className="xl:hidden">
-            <Watchlist symbols={symbols} searchQuery={searchQuery} prices={prices} selectedSymbol={selectedSymbol} setSelectedSymbol={setSelectedSymbol} favorites={favorites} toggleFavorite={toggleFavorite} isLoading={isMarketLoading} horizontal />
+          <div className="2xl:hidden">
+            <Watchlist symbols={symbols} prices={prices} selectedSymbol={selectedSymbol} setSelectedSymbol={setSelectedSymbol} favorites={favorites} toggleFavorite={toggleFavorite} isLoading={isMarketLoading} horizontal />
           </div>
         </div>
         <TradePanel mode={mode} setMode={setMode} orderType={orderType} setOrderType={setOrderType} selectedSymbol={selectedSymbol} amount={amount} setAmount={setAmount} limitPrice={limitPrice} setLimitPrice={setLimitPrice} triggerPrice={triggerPrice} setTriggerPrice={setTriggerPrice} selectedPrice={selectedPrice} fee={fee} total={total} submitTrade={submitTrade} isTrading={isTrading} />
       </section>
 
-      <section className="grid gap-6 xl:grid-cols-[1.2fr_0.8fr]">
+      <section className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
         <PortfolioAnalytics summary={summary} assets={assets} prices={prices} />
         <AiInsight summary={summary} assets={assets} />
       </section>
@@ -565,7 +574,7 @@ function Dashboard(props: any) {
 
       <OrderTables openOrders={openOrders} orderHistory={orderHistory} onCancel={onCancelOrder} />
 
-      <section className="grid gap-6 xl:grid-cols-[1fr_420px]">
+      <section className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_420px]">
         <RecentTrades transactions={transactions} />
         <AssetList assets={assets} prices={prices} />
       </section>
@@ -593,7 +602,7 @@ function TickerStrip({ symbols, prices, selectedSymbol, setSelectedSymbol }: any
   );
 }
 
-function Watchlist({ symbols, searchQuery, prices, selectedSymbol, setSelectedSymbol, favorites, toggleFavorite, isLoading, horizontal }: any) {
+function Watchlist({ symbols, prices, selectedSymbol, setSelectedSymbol, favorites, toggleFavorite, isLoading, horizontal }: any) {
   return (
     <section className={`flex flex-col rounded-2xl border border-line bg-panel/95 shadow-2xl overflow-hidden ${horizontal ? '' : 'h-full max-h-[700px]'}`}>
       <div className="p-5 border-b border-line bg-white/[0.02] flex items-center justify-between">
@@ -601,14 +610,6 @@ function Watchlist({ symbols, searchQuery, prices, selectedSymbol, setSelectedSy
         {isLoading && <Loader2 className="animate-spin text-slate-400" size={20} />}
       </div>
       <div className={`p-3 space-y-2 overflow-auto ${horizontal ? 'flex gap-3 overflow-x-auto pb-4 snap-x' : 'flex-1 overflow-y-auto'}`}>
-        {symbols.length === 0 && !isLoading && (
-          <div className="p-4 rounded-xl border border-amber-500/20 bg-amber-500/10 text-center">
-            <AlertCircle className="mx-auto mb-2 text-amber-500" size={24} />
-            <p className="text-sm font-medium text-amber-200/80">
-              <strong className="text-white">"{searchQuery?.toUpperCase()}"</strong> şu anda desteklenmiyor. TradeTurk demo sürümü kripto marketleri destekler.
-            </p>
-          </div>
-        )}
         {symbols.map((symbol: string) => {
           const ticker = prices[symbol] ?? {};
           const positive = (ticker.changePercent24h ?? 0) >= 0;
@@ -617,7 +618,7 @@ function Watchlist({ symbols, searchQuery, prices, selectedSymbol, setSelectedSy
             <button key={symbol} onClick={() => setSelectedSymbol(symbol)} className={`group ${horizontal ? 'min-w-[220px] snap-start flex-shrink-0' : 'w-full'} grid grid-cols-[1fr_auto] gap-3 rounded-2xl border p-4 text-left transition-all duration-200 ${selectedSymbol === symbol ? 'border-accent/50 bg-accent/10' : 'border-transparent bg-white/[0.02] hover:bg-white/[0.06] hover:border-white/10'}`}>
               <div>
                 <div className="flex items-center gap-2">
-                  <button type="button" onClick={(event) => { event.stopPropagation(); toggleFavorite(symbol); }} className={`p-1.5 -ml-1.5 transition-colors rounded-lg ${favorite ? 'text-amber-400' : 'text-slate-600 hover:text-amber-400 hover:bg-white/5'}`}><Star size={18} fill={favorite ? 'currentColor' : 'none'} /></button>
+                  <button type="button" onClick={(event) => { event.stopPropagation(); toggleFavorite(symbol); }} className={`p-1.5 -ml-1.5 transition-colors rounded-lg ${favorite ? 'text-warn-400' : 'text-slate-600 hover:text-warn-400 hover:bg-white/5'}`}><Star size={18} fill={favorite ? 'currentColor' : 'none'} /></button>
                   <span className="text-base sm:text-lg font-black text-slate-100 tracking-tight">{coinShort(symbol)}</span>
                 </div>
                 <div className="mt-1 text-sm font-medium text-slate-500 pl-1">{coinName(symbol)}</div>
@@ -655,7 +656,7 @@ function ChartPanel({ symbol, ticker }: { symbol: string; ticker: PriceState }) 
           <MiniStat label="Hacim" value={formatNumber(ticker.volume24h ?? 0)} />
         </div>
       </div>
-      <div className="h-[350px] sm:h-[450px] lg:h-[500px] w-full bg-[#070914] relative">
+      <div className="h-[350px] sm:h-[450px] lg:h-[500px] w-full bg-ink relative">
         <iframe title="TradingView Chart" src={chartUrl} className="absolute inset-0 h-full w-full border-0" />
       </div>
       <div className="flex gap-2 border-t border-line p-3 sm:p-4 overflow-x-auto bg-white/[0.02] hide-scrollbar">
@@ -669,7 +670,7 @@ function TradeInput({ label, value, onChange, currency, type = "number" }: any) 
   return (
     <div className="mb-5">
       <label className="mb-2 block text-xs sm:text-sm font-bold text-slate-400 uppercase tracking-wider">{label}</label>
-      <div className="flex items-center rounded-2xl border border-line bg-panelSoft px-4 transition-colors focus-within:border-cyan-500/50 focus-within:bg-white/[0.04]">
+      <div className="flex items-center rounded-2xl border border-line bg-panelSoft px-4 transition-colors focus-within:border-info-500/50 focus-within:bg-white/[0.04]">
         <input type={type} value={value} onChange={(e) => onChange(e.target.value)} min="0" step="0.00000001" className="w-full bg-transparent py-4 text-lg font-bold text-white outline-none" placeholder="0.00" />
         <span className="text-base font-black text-slate-500 pl-4 border-l border-line/50">{currency}</span>
       </div>
@@ -687,7 +688,7 @@ function TradePanel({ mode, setMode, orderType, setOrderType, selectedSymbol, am
       
       <div className="mb-6 grid grid-cols-2 gap-2 rounded-2xl bg-black/40 p-2 border border-line">
         {(['buy', 'sell'] as TradeMode[]).map((item) => (
-          <button key={item} onClick={() => setMode(item)} className={`rounded-xl py-3.5 text-base font-black transition-all duration-300 ${mode === item ? (item === 'buy' ? 'bg-accent text-white shadow-lg shadow-accent/25' : 'bg-danger text-white shadow-lg shadow-danger/25') : 'text-slate-400 hover:bg-white/5 hover:text-slate-200'}`}>
+          <button key={item} onClick={() => setMode(item)} className={`rounded-xl py-3.5 text-base font-black transition-all duration-300 ${mode === item ? (item === 'buy' ? 'bg-accent text-ink shadow-lg shadow-accent/25' : 'bg-danger-600 text-white shadow-lg shadow-danger/25') : 'text-slate-400 hover:bg-white/5 hover:text-slate-200'}`}>
             {item === 'buy' ? 'Alış (Long)' : 'Satış (Short)'}
           </button>
         ))}
@@ -705,7 +706,7 @@ function TradePanel({ mode, setMode, orderType, setOrderType, selectedSymbol, am
         <label className="mb-2 block text-xs sm:text-sm font-bold text-slate-400 uppercase tracking-wider">Emir Tipi</label>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {[ { id: 'MARKET', label: 'Market' }, { id: 'LIMIT', label: 'Limit' }, { id: 'STOP_LOSS', label: 'Stop' }, { id: 'TAKE_PROFIT', label: 'Target' } ].map((opt) => (
-             <button key={opt.id} onClick={() => setOrderType(opt.id as any)} className={`min-h-[44px] rounded-xl border text-sm font-bold transition-all ${orderType === opt.id ? 'border-cyan-500/50 bg-cyan-500/10 text-cyan-300' : 'border-line bg-panelSoft text-slate-400 hover:bg-white/10 hover:text-slate-200'}`}>{opt.label}</button>
+             <button key={opt.id} onClick={() => setOrderType(opt.id as any)} className={`min-h-[44px] rounded-xl border text-sm font-bold transition-all ${orderType === opt.id ? 'border-info-500/50 bg-info-500/10 text-info-300' : 'border-line bg-panelSoft text-slate-400 hover:bg-white/10 hover:text-slate-200'}`}>{opt.label}</button>
           ))}
         </div>
       </div>
@@ -721,7 +722,7 @@ function TradePanel({ mode, setMode, orderType, setOrderType, selectedSymbol, am
         <Row label="Tahmini Toplam" value={formatCurrency(total)} strong />
       </div>
       
-      <button disabled={isTrading} onClick={submitTrade} className={`w-full min-h-[56px] rounded-2xl py-4 text-lg font-black text-white transition-all disabled:opacity-60 disabled:cursor-not-allowed ${mode === 'buy' ? 'bg-accent shadow-xl shadow-accent/20 hover:bg-accent/90' : 'bg-danger shadow-xl shadow-danger/20 hover:bg-danger/90'}`}>
+      <button disabled={isTrading} onClick={submitTrade} className={`w-full min-h-[56px] rounded-2xl py-4 text-lg font-black transition-all disabled:opacity-60 disabled:cursor-not-allowed ${mode === 'buy' ? 'bg-accent text-ink shadow-xl shadow-accent/20 hover:bg-accent/90' : 'bg-danger-600 text-white shadow-xl shadow-danger/20 hover:bg-danger-600/90'}`}>
         {isTrading ? <Loader2 className="mx-auto animate-spin" size={24} /> : (orderType === 'MARKET' ? (mode === 'buy' ? 'Market Alımını Onayla' : 'Market Satışını Onayla') : 'Emri Deftere Gönder')}
       </button>
     </section>
@@ -749,7 +750,7 @@ function PortfolioHistoryChart({ points, range, setRange }: any) {
         <div className="flex h-[250px] sm:h-72 items-end gap-1.5 sm:gap-2 rounded-2xl bg-black/20 p-4 border border-white/[0.02]">
           {data.map((point: any) => {
             const height = 12 + ((Number(point.totalValue) - min) / span) * 88;
-            return <div key={point.createdAt} title={`${new Date(point.createdAt).toLocaleString()} ${formatCurrency(point.totalValue)}`} className="flex min-w-[6px] sm:min-w-[12px] flex-1 flex-col justify-end group"><div className="rounded-t-[4px] sm:rounded-t-lg bg-[linear-gradient(180deg,#22c55e,#38bdf8)] opacity-80 group-hover:opacity-100 transition-all duration-300" style={{ height: `${height}%` }} /></div>;
+            return <div key={point.createdAt} title={`${new Date(point.createdAt).toLocaleString()} ${formatCurrency(point.totalValue)}`} className="flex min-w-[6px] sm:min-w-[12px] flex-1 flex-col justify-end group"><div className="rounded-t-[4px] sm:rounded-t-lg bg-gradient-to-b from-accent to-info-500 opacity-80 group-hover:opacity-100 transition-all duration-300" style={{ height: `${height}%` }} /></div>;
           })}
         </div>
       )}
@@ -759,7 +760,7 @@ function PortfolioHistoryChart({ points, range, setRange }: any) {
 
 function OrderTables({ openOrders, orderHistory, onCancel }: { openOrders: OrderDto[]; orderHistory: OrderDto[]; onCancel: (id: string) => void }) {
   return (
-    <section className="grid gap-6 lg:grid-cols-2">
+    <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">
       <OrderTable title="Açık Emirler" orders={openOrders} onCancel={onCancel} cancellable />
       <OrderTable title="Emir Geçmişi" orders={orderHistory.slice(0, 8)} onCancel={onCancel} />
     </section>
@@ -770,13 +771,13 @@ function OrderTable({ title, orders, onCancel, cancellable }: { title: string; o
   return (
     <section className="rounded-2xl border border-line bg-panel p-5 sm:p-6 shadow-2xl flex flex-col">
       <h2 className="mb-6 text-xl font-black text-white">{title}</h2>
-      {orders.length === 0 ? <div className="flex-1 flex"><State text="Kayıt bulunamadı." icon={Inbox} /></div> : <div className="overflow-x-auto rounded-xl border border-line"><table className="w-full text-left whitespace-nowrap"><thead className="text-xs sm:text-sm uppercase tracking-wider text-slate-500 bg-white/[0.02] border-b border-line"><tr><th className="p-4 font-bold">Yön</th><th className="p-4 font-bold">Sembol</th><th className="p-4 font-bold">Tip</th><th className="p-4 font-bold">Miktar</th><th className="p-4 font-bold">Fiyat</th><th className="p-4 font-bold">Durum</th>{cancellable && <th className="p-4" />}</tr></thead><tbody className="divide-y divide-line">{orders.map((o) => <tr key={o.id} className="transition-colors hover:bg-white/[0.02]"><td className={`p-4 font-black ${o.side === 'BUY' ? 'text-accent' : 'text-danger'}`}>{o.side === 'BUY' ? 'ALIŞ' : 'SATIŞ'}</td><td className="p-4 font-bold text-white">{o.symbol}</td><td className="p-4 text-slate-300">{o.type.replace('_', ' ')}</td><td className="p-4 text-slate-300">{o.quantity}</td><td className="p-4 font-bold text-white">{formatCurrency(o.averageFillPrice ?? o.price ?? o.triggerPrice ?? 0)}</td><td className="p-4"><StatusBadge status={o.status} /></td>{cancellable && <td className="p-4 text-right"><button onClick={() => onCancel(o.id)} className="min-h-[36px] rounded-lg border border-danger/30 bg-danger/10 px-4 text-sm font-bold text-rose-300 transition hover:bg-danger hover:text-white">İptal</button></td>}</tr>)}</tbody></table></div>}
+      {orders.length === 0 ? <div className="flex-1 flex"><State text="Kayıt bulunamadı." icon={Inbox} /></div> : <div className="overflow-x-auto rounded-xl border border-line"><table className="w-full text-left whitespace-nowrap"><thead className="text-xs sm:text-sm uppercase tracking-wider text-slate-500 bg-white/[0.02] border-b border-line"><tr><th className="p-4 font-bold">Yön</th><th className="p-4 font-bold">Sembol</th><th className="p-4 font-bold">Tip</th><th className="p-4 font-bold">Miktar</th><th className="p-4 font-bold">Fiyat</th><th className="p-4 font-bold">Durum</th>{cancellable && <th className="p-4" />}</tr></thead><tbody className="divide-y divide-line">{orders.map((o) => <tr key={o.id} className="transition-colors hover:bg-white/[0.02]"><td className={`p-4 font-black ${o.side === 'BUY' ? 'text-accent' : 'text-danger'}`}>{o.side === 'BUY' ? 'ALIŞ' : 'SATIŞ'}</td><td className="p-4 font-bold text-white">{o.symbol}</td><td className="p-4 text-slate-300">{o.type.replace('_', ' ')}</td><td className="p-4 text-slate-300">{o.quantity}</td><td className="p-4 font-bold text-white">{formatCurrency(o.averageFillPrice ?? o.price ?? o.triggerPrice ?? 0)}</td><td className="p-4"><StatusBadge status={o.status} /></td>{cancellable && <td className="p-4 text-right"><button onClick={() => onCancel(o.id)} className="min-h-[36px] rounded-lg border border-danger/30 bg-danger/10 px-4 text-sm font-bold text-danger-300 transition hover:bg-danger-600 hover:text-white">İptal</button></td>}</tr>)}</tbody></table></div>}
     </section>
   );
 }
 
 function StatusBadge({ status }: { status: string }) {
-  const color = status === 'FILLED' ? 'text-accent bg-accent/15 border-accent/20' : status === 'PENDING' ? 'text-cyan-300 bg-cyan-400/15 border-cyan-400/20' : status === 'CANCELLED' ? 'text-slate-300 bg-white/10 border-white/10' : 'text-danger bg-danger/15 border-danger/20';
+  const color = status === 'FILLED' ? 'text-accent bg-accent/15 border-accent/20' : status === 'PENDING' ? 'text-info-300 bg-info-400/15 border-info-400/20' : status === 'CANCELLED' ? 'text-slate-300 bg-white/10 border-white/10' : 'text-danger bg-danger/15 border-danger/20';
   return <span className={`rounded-full border px-3 py-1.5 text-xs font-black tracking-wide ${color}`}>{status === 'FILLED' ? 'GERÇEKLEŞTİ' : status === 'PENDING' ? 'BEKLİYOR' : status === 'CANCELLED' ? 'İPTAL' : status}</span>;
 }
 
@@ -792,10 +793,10 @@ function PortfolioAnalytics({ summary, assets, prices }: any) {
   return (
     <section className="rounded-2xl border border-line bg-panel p-5 sm:p-6 shadow-2xl">
       <div className="mb-6 flex items-center gap-3 border-b border-line pb-4">
-        <div className="rounded-xl bg-cyan-500/10 p-2 text-cyan-400"><BarChart3 size={24} /></div>
+        <div className="rounded-xl bg-info-500/10 p-2 text-info-400"><BarChart3 size={24} /></div>
         <h2 className="text-xl sm:text-2xl font-black text-white">Akıllı Varlık Yönetimi</h2>
       </div>
-      <div className="grid gap-5 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
         <div className="rounded-2xl bg-black/20 border border-line/50 p-5 sm:p-6">
           <div className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-5">Varlık Dağılımı</div>
           <div className="space-y-5">
@@ -803,7 +804,7 @@ function PortfolioAnalytics({ summary, assets, prices }: any) {
             {allocation.map((item: any) => (
               <div key={item.symbol} className="group">
                 <div className="mb-2.5 flex justify-between text-base font-bold text-slate-200"><span>{coinShort(item.symbol)}</span><span className="text-white tracking-wide">{formatCurrency(item.value)}</span></div>
-                <div className="h-3 sm:h-4 rounded-full bg-black border border-line overflow-hidden"><div className="h-full rounded-full bg-[linear-gradient(90deg,#22c55e,#38bdf8)] transition-all duration-1000 ease-out" style={{ width: `${Math.max(4, (Number(item.value) / maxValue) * 100)}%` }} /></div>
+                <div className="h-3 sm:h-4 rounded-full bg-black border border-line overflow-hidden"><div className="h-full rounded-full bg-gradient-to-r from-accent to-info-500 transition-all duration-1000 ease-out" style={{ width: `${Math.max(4, (Number(item.value) / maxValue) * 100)}%` }} /></div>
               </div>
             ))}
           </div>
@@ -831,18 +832,18 @@ function AiInsight({ summary, assets }: any) {
     : 'Portföy dağılımı dengeli görünüyor. Volatilite için stop-loss ve kademeli alım kullanabilirsiniz.';
 
   return (
-    <section className="rounded-2xl border border-cyan-400/30 bg-[linear-gradient(135deg,rgba(14,165,233,0.12),rgba(34,197,94,0.06))] p-5 sm:p-6 shadow-2xl shadow-cyan-500/5 relative overflow-hidden">
-      <div className="absolute -right-10 -top-10 text-cyan-500/10 blur-2xl"><Sparkles size={160} /></div>
-      <div className="mb-6 flex items-center gap-3 border-b border-cyan-500/20 pb-4 relative z-10">
-        <div className="rounded-xl bg-cyan-500/20 p-2 text-cyan-300"><Sparkles size={24} /></div>
+    <section className="rounded-2xl border border-info-400/30 bg-gradient-to-br from-info-500/10 to-accent/5 p-5 sm:p-6 shadow-2xl shadow-info-500/5 relative overflow-hidden">
+      <div className="absolute -right-10 -top-10 text-info-500/10 blur-2xl"><Sparkles size={160} /></div>
+      <div className="mb-6 flex items-center gap-3 border-b border-info-500/20 pb-4 relative z-10">
+        <div className="rounded-xl bg-info-500/20 p-2 text-info-300"><Sparkles size={24} /></div>
         <h2 className="text-xl sm:text-2xl font-black text-white drop-shadow-md">AI Insights</h2>
       </div>
-      <div className="grid gap-4 sm:grid-cols-3 relative z-10">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 relative z-10">
         <Metric title="Risk Skoru" value={`${score}/100`} sub="Algoritmik Analiz" />
         <Metric title="Çeşitlilik" value={assets.length > 2 ? 'Güçlü' : 'Zayıf'} sub={`${assets.length} Aktif Varlık`} />
         <Metric title="Konsantrasyon" value={`${concentration.toFixed(0)}%`} sub={largest?.symbol ? coinShort(largest.symbol) : 'N/A'} />
       </div>
-      <div className="mt-5 rounded-2xl border border-cyan-400/20 bg-black/30 p-5 text-base lg:text-lg leading-relaxed text-cyan-50 font-medium relative z-10 backdrop-blur-sm">{message}</div>
+      <div className="mt-5 rounded-2xl border border-info-400/20 bg-black/30 p-5 text-base lg:text-lg leading-relaxed text-info-50 font-medium relative z-10 backdrop-blur-sm">{message}</div>
     </section>
   );
 }
@@ -869,16 +870,16 @@ function WalletPage({ isLoading, isError, wallet, prices }: any) {
         <h1 className="text-3xl font-black text-white tracking-tight">Cüzdanım</h1>
       </div>
       
-      <section className="grid gap-6 xl:grid-cols-[1fr_420px]">
-        <div className="grid gap-6 sm:grid-cols-2 bg-panel/50 p-6 rounded-[2rem] border border-line">
+      <section className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_420px]">
+        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 bg-panel/50 p-6 rounded-[2rem] border border-line">
           <Metric title="Toplam Portföy Değeri" value={formatCurrency(wallet.portfolioTotalValue)} sub="USDT + Kripto Varlıklar" />
           <Metric title="Kullanılabilir Bakiye" value={formatCurrency(wallet.availableBalance)} sub="İşlem İçin Uygun USDT" />
         </div>
-        <div className="rounded-[2rem] border border-cyan-400/30 bg-[linear-gradient(135deg,rgba(14,165,233,0.3),rgba(34,197,94,0.15),rgba(15,23,42,0.95))] p-8 shadow-2xl transition-transform duration-500 hover:-translate-y-2 relative overflow-hidden">
+        <div className="rounded-[2rem] border border-info-400/30 bg-gradient-to-br from-info-500/30 via-accent/15 to-panel p-8 shadow-2xl transition-transform duration-500 hover:-translate-y-2 relative overflow-hidden">
           <div className="absolute -right-10 -top-10 text-white/5 blur-3xl"><CreditCard size={200} /></div>
           <div className="flex items-center justify-between relative z-10"><CreditCard size={32} className="text-white/80" /><ShieldCheck size={32} className="text-accent" /></div>
           <div className="mt-12 text-3xl font-black tracking-widest text-white drop-shadow-md relative z-10">{wallet.virtualCard?.maskedCardNumber ?? '**** **** **** ----'}</div>
-          <div className="mt-8 flex justify-between text-lg font-bold text-cyan-50 relative z-10"><span>{wallet.virtualCard?.cardHolderName ?? 'Demo Kart'}</span><span className="tracking-widest">{String(wallet.virtualCard?.expiryMonth ?? 0).padStart(2, '0')}/{wallet.virtualCard?.expiryYear ?? '----'}</span></div>
+          <div className="mt-8 flex justify-between text-lg font-bold text-info-50 relative z-10"><span>{wallet.virtualCard?.cardHolderName ?? 'Demo Kart'}</span><span className="tracking-widest">{String(wallet.virtualCard?.expiryMonth ?? 0).padStart(2, '0')}/{wallet.virtualCard?.expiryYear ?? '----'}</span></div>
         </div>
       </section>
       
@@ -951,7 +952,7 @@ function SettingsPage({ user, onSaved, setNotice }: { user?: UserDto; onSaved: (
         <h1 className="text-3xl font-black text-white tracking-tight">Ayarlar</h1>
       </div>
       
-      <section className="grid gap-6 xl:grid-cols-2">
+      <section className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <div className="rounded-[2rem] border border-line bg-panel p-6 sm:p-8 shadow-2xl">
           <h2 className="mb-6 text-2xl font-black text-white border-b border-line pb-4">Profil Bilgileri</h2>
           <div className="space-y-5">
@@ -959,7 +960,7 @@ function SettingsPage({ user, onSaved, setNotice }: { user?: UserDto; onSaved: (
             <Input label="Email Adresi" value={profile.email} onChange={(email) => setProfile({ ...profile, email })} type="email" />
             <Input label="Kullanıcı Adı" value={profile.userName} onChange={(userName) => setProfile({ ...profile, userName })} />
             <Input label="Para Birimi" value={profile.preferredCurrency} onChange={(preferredCurrency) => setProfile({ ...profile, preferredCurrency })} />
-            <button disabled={saveProfile.isPending} onClick={() => saveProfile.mutate()} className="mt-4 flex w-full min-h-[56px] items-center justify-center rounded-2xl bg-accent px-6 py-4 text-lg font-black text-white shadow-xl shadow-accent/20 transition hover:bg-accent/90 disabled:opacity-70">
+            <button disabled={saveProfile.isPending} onClick={() => saveProfile.mutate()} className="mt-4 flex w-full min-h-[56px] items-center justify-center rounded-2xl bg-accent px-6 py-4 text-lg font-black text-ink shadow-xl shadow-accent/20 transition hover:bg-accent/90 disabled:opacity-70">
               {saveProfile.isPending ? <Loader2 className="animate-spin" size={24} /> : 'Profili Kaydet'}
             </button>
           </div>
@@ -970,7 +971,7 @@ function SettingsPage({ user, onSaved, setNotice }: { user?: UserDto; onSaved: (
           <div className="space-y-5">
             <Input label="Mevcut Şifre" type="password" value={passwords.currentPassword} onChange={(currentPassword) => setPasswords({ ...passwords, currentPassword })} />
             <Input label="Yeni Şifre" type="password" value={passwords.newPassword} onChange={(newPassword) => setPasswords({ ...passwords, newPassword })} />
-            <button disabled={savePassword.isPending} onClick={() => savePassword.mutate()} className="mt-4 flex w-full min-h-[56px] items-center justify-center rounded-2xl bg-cyan-600 px-6 py-4 text-lg font-black text-white shadow-xl shadow-cyan-600/20 transition hover:bg-cyan-500 disabled:opacity-70">
+            <button disabled={savePassword.isPending} onClick={() => savePassword.mutate()} className="mt-4 flex w-full min-h-[56px] items-center justify-center rounded-2xl bg-info-700 px-6 py-4 text-lg font-black text-white shadow-xl shadow-info-600/20 transition hover:bg-info-700/80 disabled:opacity-70">
               {savePassword.isPending ? <Loader2 className="animate-spin" size={24} /> : 'Şifreyi Değiştir'}
             </button>
           </div>
@@ -997,7 +998,7 @@ function AssetList({ assets, prices }: any) {
             </div>
             <Info label="Miktar" value={asset.amount} />
             <Info label="Ortalama Maliyet" value={formatCurrency(asset.averageCost)} />
-            <Info label="Güncel Değer" value={formatCurrency(asset.amount * (prices[asset.symbol]?.price ?? asset.averageCost))} strong />
+            <Info label="Güncel Değer" value={formatCurrency(asset.amount * (prices[asset.symbol]?.price ?? (asset.currentPrice || asset.averageCost)))} strong />
           </div>
         ))}
       </div>
@@ -1007,13 +1008,11 @@ function AssetList({ assets, prices }: any) {
 
 function Brand() { 
   return (
-    <div className="flex items-center gap-4">
-      <div className="grid h-12 w-12 sm:h-14 sm:w-14 place-items-center rounded-2xl bg-gradient-to-br from-accent/20 to-cyan-500/20 text-accent border border-accent/20 shadow-lg shadow-accent/10">
-        <Activity size={28} className="drop-shadow-md" />
-      </div>
+    <div className="flex items-center gap-3">
+      <img src="/logo-wolf.webp" alt="" width={660} height={436} className="h-14 w-auto shrink-0" />
       <div>
-        <div className="text-2xl sm:text-3xl font-black tracking-tight text-white drop-shadow-sm">TRade<span className="text-accent">Turk</span></div>
-        <div className="text-sm font-medium text-slate-400 tracking-wide uppercase mt-0.5">Pro Terminal</div>
+        <img src="/logo-text.svg" alt="TradeTurk" className="w-36" />
+        <div className="mt-1.5 text-xs font-medium text-slate-400 tracking-widest uppercase">Pro Terminal</div>
       </div>
     </div>
   ); 
@@ -1045,7 +1044,7 @@ function Metric({ title, value, sub }: { title: string; value: string; sub: stri
       <div className="relative z-10">
         <div className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-3">{title}</div>
         <div className="text-2xl sm:text-3xl font-black text-white tracking-tight drop-shadow-sm">{value}</div>
-        <div className="mt-3 text-sm font-bold text-cyan-400">{sub}</div>
+        <div className="mt-3 text-sm font-bold text-info-400">{sub}</div>
       </div>
     </article>
   ); 
@@ -1091,14 +1090,14 @@ function Input({ label, value, onChange, type = 'text' }: { label: string; value
   return (
     <label className="block">
       <span className="mb-2 block text-sm font-bold text-slate-400 uppercase tracking-wider">{label}</span>
-      <input type={type} value={value} onChange={(event) => onChange(event.target.value)} className="min-h-[56px] w-full rounded-2xl border border-line bg-panelSoft px-5 py-4 text-lg font-medium text-white shadow-inner outline-none transition focus:border-cyan-500/50 focus:bg-white/[0.04]" />
+      <input type={type} value={value} onChange={(event) => onChange(event.target.value)} className="min-h-[56px] w-full rounded-2xl border border-line bg-panelSoft px-5 py-4 text-lg font-medium text-white shadow-inner outline-none transition focus:border-info-500/50 focus:bg-white/[0.04]" />
     </label>
   ); 
 }
 
 function Toast({ type, message, onClose }: { type: 'success' | 'error'; message: string; onClose: () => void }) { 
   return (
-    <div className={`fixed right-4 sm:right-6 top-6 sm:top-8 z-[100] flex w-[calc(100%-32px)] sm:w-auto max-w-md items-center gap-4 rounded-2xl border p-5 text-base shadow-2xl animate-slideUp ${type === 'success' ? 'border-accent/40 bg-accent/20 text-emerald-50 backdrop-blur-xl' : 'border-danger/40 bg-danger/20 text-rose-50 backdrop-blur-xl'}`}>
+    <div className={`fixed right-4 sm:right-6 top-6 sm:top-8 z-[100] flex w-[calc(100%-32px)] sm:w-auto max-w-md items-center gap-4 rounded-2xl border p-5 text-base shadow-2xl animate-slideUp ${type === 'success' ? 'border-accent/40 bg-accent/20 text-brand-50 backdrop-blur-xl' : 'border-danger/40 bg-danger/20 text-danger-50 backdrop-blur-xl'}`}>
       <CheckCircle2 className={`flex-shrink-0 ${type === 'success' ? 'text-accent' : 'text-danger'}`} size={24} />
       <span className="font-medium flex-1">{message}</span>
       <button onClick={onClose} className="p-1 opacity-70 hover:opacity-100 transition-opacity"><X size={20} /></button>
